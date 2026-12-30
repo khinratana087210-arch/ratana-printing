@@ -3,6 +3,7 @@ import {
   Eye,
   Gift,
   Heart,
+  Images,
   Search,
   ShoppingBag,
   SlidersHorizontal,
@@ -376,6 +377,12 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
                           : getEventTypeLabel(card.eventType)}
                       </span>
                     </div>
+                    {card.images.length > 1 && (
+                      <span className="card-photo-count-badge">
+                        <Images size={13} />
+                        <span>{card.images.length} រូប</span>
+                      </span>
+                    )}
                     <button
                       type="button"
                       className={`fav-heart-btn ${isSaved ? 'saved' : ''}`}

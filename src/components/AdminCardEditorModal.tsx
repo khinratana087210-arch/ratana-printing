@@ -1,5 +1,14 @@
 import React, { useState } from 'react';
-import { Gift, ImagePlus, Plus, Trash2, X } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Gift,
+  ImagePlus,
+  Plus,
+  Star,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { CATEGORIES, EVENT_TYPES, PRICE_RANGES } from '../data/initialData';
 import {
   CategoryId,
@@ -77,9 +86,12 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
   const [promoRules, setPromoRules] = useState<PromoRule[]>(
     initialCard?.promoRules?.length ? initialCard.promoRules : DEFAULT_PROMOS
   );
-  const [imageUrl, setImageUrl] = useState(
-    initialCard?.images[0] || '/images/card-khmer-royal.jpg'
+  const [images, setImages] = useState<string[]>(
+    initialCard?.images?.length
+      ? initialCard.images
+      : ['/images/card-khmer-royal.jpg']
   );
+  const [newImageUrl, setNewImageUrl] = useState('');
   const [paperType, setPaperType] = useState(
     initialCard?.paperType || 'ក្រដាសកប្បាសនាំចូល ៣៥០ ក្រាម'
   );
@@ -111,24 +123,81 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
     initialCard?.pricingTiers.length ? initialCard.pricingTiers : DEFAULT_TIERS
   );
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState('');
   const [uploadError, setUploadError] = useState('');
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
     setUploading(true);
     setUploadError('');
+
+    const uploadedUrls: string[] = [];
     try {
-      const publicUrl = await uploadCardPhotoToCloud(file);
-      setImageUrl(publicUrl);
+      for (let i = 0; i < files.length; i++) {
+        setUploadProgress(`កំពុងផ្ទុករូប ${i + 1} / ${files.length} ឡើង Cloud...`);
+        const publicUrl = await uploadCardPhotoToCloud(files[i]);
+        uploadedUrls.push(publicUrl);
+      }
+      setImages((prev) => {
+        // If only the default starter placeholder is present on a brand-new card, replace it
+        if (
+          !isEditing &&
+          prev.length === 1 &&
+          prev[0] === '/images/card-khmer-royal.jpg'
+        ) {
+          return uploadedUrls;
+        }
+        return [...prev, ...uploadedUrls];
+      });
     } catch (err) {
       console.error(err);
+      if (uploadedUrls.length > 0) {
+        setImages((prev) => [...prev, ...uploadedUrls]);
+      }
       setUploadError(
-        'មិនអាចផ្ទុករូបភាពឡើង Cloud បានទេ សូមសាកម្តងទៀត (រូបត្រូវតិចជាង 5MB)។'
+        'មានរូបភាពខ្លះមិនអាចផ្ទុកឡើង Cloud បានទេ សូមសាកម្តងទៀត (រូបនីមួយៗត្រូវតិចជាង 5MB)។'
       );
     } finally {
       setUploading(false);
+      setUploadProgress('');
+      e.target.value = '';
     }
+  };
+
+  const handleAddImageUrl = () => {
+    const trimmed = newImageUrl.trim();
+    if (!trimmed) return;
+    setImages((prev) => [...prev, trimmed]);
+    setNewImageUrl('');
+  };
+
+  const handleRemoveImage = (idx: number) => {
+    setImages((prev) => {
+      if (prev.length <= 1) return prev;
+      return prev.filter((_, i) => i !== idx);
+    });
+  };
+
+  const handleSetCoverImage = (idx: number) => {
+    if (idx === 0) return;
+    setImages((prev) => {
+      const target = prev[idx];
+      return [target, ...prev.filter((_, i) => i !== idx)];
+    });
+  };
+
+  const handleMoveImage = (idx: number, dir: -1 | 1) => {
+    const targetIdx = idx + dir;
+    setImages((prev) => {
+      if (targetIdx < 0 || targetIdx >= prev.length) return prev;
+      const copy = [...prev];
+      const temp = copy[idx];
+      copy[idx] = copy[targetIdx];
+      copy[targetIdx] = temp;
+      return copy;
+    });
   };
 
   const updateTier = (idx: number, patch: Partial<PriceTier>) => {
@@ -208,7 +277,7 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
         promotionDescription.trim() ||
         'កុម្ម៉ង់កាន់តែច្រើន តម្លៃកាន់តែពិសេស និងមានប្រូម៉ូសិនថែមជូន។',
       promoRules: promoRules.filter((p) => p.title.trim() || p.detail.trim()),
-      images: [imageUrl.trim() || '/images/card-khmer-royal.jpg'],
+      images: images.length ? images : ['/images/card-khmer-royal.jpg'],
       paperType: paperType.trim(),
       dimensions: dimensions.trim(),
       leadTime: leadTime.trim(),
@@ -253,62 +322,157 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} style={{ padding: 24 }}>
-          {/* Image Upload & Preview */}
-          <div className="admin-image-editor">
-            <img
-              src={resolveAssetUrl(imageUrl)}
-              alt="រូបភាពម៉ូដ"
+          {/* Multi-Image Upload & Gallery Manager */}
+          <div className="admin-multi-image-box">
+            <div
               style={{
-                width: '100%',
-                aspectRatio: '4 / 3',
-                objectFit: 'cover',
-                borderRadius: 12,
-                border: '1px solid var(--border-gold)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: 10,
+                marginBottom: 14,
               }}
-            />
-            <div style={{ display: 'grid', gap: 10 }}>
-              <div style={{ fontWeight: 700 }}>រូបភាពម៉ូដធៀបការ</div>
+            >
+              <div>
+                <div style={{ fontWeight: 700, fontSize: 15 }}>
+                  រូបភាពម៉ូដធៀប ({images.length} រូប)
+                </div>
+                <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+                  អាចរើសម្តងច្រើនរូប (សម្បកក្រៅ, ស្រោម, សន្លឹកខាងក្នុង...) — រូបទី ១ នឹងបង្ហាញជារូបមុខ
+                </div>
+              </div>
+
+              <label
+                className="btn btn-gold btn-sm"
+                style={{ cursor: uploading ? 'wait' : 'pointer' }}
+              >
+                <ImagePlus size={16} />
+                <span>
+                  {uploading
+                    ? uploadProgress || 'កំពុងផ្ទុករូបឡើង Cloud...'
+                    : '+ បង្ហោះរូបច្រើនសន្លឹកពីទូរស័ព្ទ / កុំព្យូទ័រ'}
+                </span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  disabled={uploading}
+                  onChange={handleImageUpload}
+                  style={{ display: 'none' }}
+                />
+              </label>
+            </div>
+
+            {uploadError && (
               <div
                 style={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  gap: 10,
-                  alignItems: 'center',
+                  fontSize: 12.5,
+                  color: '#9e2a2b',
+                  background: '#fde8e8',
+                  padding: '8px 12px',
+                  borderRadius: 10,
+                  marginBottom: 12,
                 }}
               >
-                <label
-                  className="btn btn-gold btn-sm"
-                  style={{ cursor: 'pointer' }}
-                >
-                  <ImagePlus size={15} />
-                  <span>
-                    {uploading
-                      ? 'កំពុងផ្ទុករូបឡើង Cloud...'
-                      : 'បង្ហោះរូបធៀបពីទូរស័ព្ទ / កុំព្យូទ័រ'}
-                  </span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleImageUpload}
-                    style={{ display: 'none' }}
-                  />
-                </label>
-                <span style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
-                  រូបនឹងត្រូវរក្សាទុកលើ Cloud ដោយស្វ័យប្រវត្តិ
-                </span>
+                {uploadError}
               </div>
-              {uploadError && (
-                <div style={{ fontSize: 12.5, color: '#9e2a2b' }}>
-                  {uploadError}
+            )}
+
+            <div className="admin-gallery-grid">
+              {images.map((img, idx) => (
+                <div
+                  key={`${img}-${idx}`}
+                  className={`admin-gallery-item ${idx === 0 ? 'is-cover' : ''}`}
+                >
+                  <div className="admin-gallery-thumb-wrap">
+                    <img src={resolveAssetUrl(img)} alt={`រូបទី ${idx + 1}`} />
+                    {idx === 0 ? (
+                      <span className="admin-cover-badge">រូបមុខ</span>
+                    ) : (
+                      <span className="admin-idx-badge">#{idx + 1}</span>
+                    )}
+                    {images.length > 1 && (
+                      <button
+                        type="button"
+                        className="admin-img-del-btn"
+                        onClick={() => handleRemoveImage(idx)}
+                        title="លុបរូបនេះ"
+                      >
+                        <X size={13} />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="admin-gallery-controls">
+                    <button
+                      type="button"
+                      className="admin-mini-btn"
+                      disabled={idx === 0}
+                      onClick={() => handleMoveImage(idx, -1)}
+                      title="រំកិលទៅឆ្វេង"
+                    >
+                      <ChevronLeft size={14} />
+                    </button>
+                    {idx > 0 ? (
+                      <button
+                        type="button"
+                        className="admin-mini-btn admin-mini-cover"
+                        onClick={() => handleSetCoverImage(idx)}
+                        title="ដាក់ជារូបមុខ"
+                      >
+                        <Star size={12} />
+                        <span>រូបមុខ</span>
+                      </button>
+                    ) : (
+                      <span
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 700,
+                          color: 'var(--gold-600)',
+                        }}
+                      >
+                        រូបធំមុខគេ
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      className="admin-mini-btn"
+                      disabled={idx === images.length - 1}
+                      onClick={() => handleMoveImage(idx, 1)}
+                      title="រំកិលទៅស្តាំ"
+                    >
+                      <ChevronRight size={14} />
+                    </button>
+                  </div>
                 </div>
-              )}
+              ))}
+            </div>
+
+            <div
+              style={{
+                display: 'flex',
+                gap: 8,
+                marginTop: 12,
+                paddingTop: 12,
+                borderTop: '1px dashed var(--border-gold)',
+              }}
+            >
               <input
                 type="text"
                 className="form-input"
-                placeholder="/images/card-khmer-royal.jpg ឬ https://..."
-                value={imageUrl}
-                onChange={(e) => setImageUrl(e.target.value)}
+                placeholder="ឬបញ្ចូលលីង URL រូបភាពបន្ថែម (ឧ. https://...)"
+                value={newImageUrl}
+                onChange={(e) => setNewImageUrl(e.target.value)}
               />
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={handleAddImageUrl}
+              >
+                <Plus size={14} />
+                <span>បន្ថែម</span>
+              </button>
             </div>
           </div>
 

@@ -1,7 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ChevronLeft,
+  ChevronRight,
   Gift,
   Heart,
+  Images,
   Maximize2,
   Send,
   Sparkles,
@@ -51,6 +54,31 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
 }) => {
   const [selectedImageIdx, setSelectedImageIdx] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+
+  const totalImages = card.images.length;
+  const goPrevImage = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    setSelectedImageIdx((prev) => (prev - 1 + totalImages) % totalImages);
+  };
+  const goNextImage = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    setSelectedImageIdx((prev) => (prev + 1) % totalImages);
+  };
+
+  useEffect(() => {
+    if (!lightboxOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxOpen(false);
+      if (totalImages > 1 && e.key === 'ArrowLeft') {
+        setSelectedImageIdx((prev) => (prev - 1 + totalImages) % totalImages);
+      }
+      if (totalImages > 1 && e.key === 'ArrowRight') {
+        setSelectedImageIdx((prev) => (prev + 1) % totalImages);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [lightboxOpen, totalImages]);
   const [selectedColor, setSelectedColor] = useState(
     card.colors[0]?.name || 'ពណ៌តាមគំរូដើម'
   );
@@ -193,42 +221,59 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
                 onClick={() => setLightboxOpen(true)}
               >
                 <img
-                  src={resolveAssetUrl(card.images[selectedImageIdx] || card.images[0])}
-                  alt={card.name}
+                  src={resolveAssetUrl(
+                    card.images[selectedImageIdx] || card.images[0]
+                  )}
+                  alt={`${card.name} — រូបទី ${selectedImageIdx + 1}`}
                 />
+
+                {totalImages > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      className="gallery-arrow-btn gallery-arrow-left"
+                      onClick={goPrevImage}
+                      aria-label="រូបមុន"
+                    >
+                      <ChevronLeft size={20} />
+                    </button>
+                    <button
+                      type="button"
+                      className="gallery-arrow-btn gallery-arrow-right"
+                      onClick={goNextImage}
+                      aria-label="រូបបន្ទាប់"
+                    >
+                      <ChevronRight size={20} />
+                    </button>
+                    <span className="gallery-counter-pill">
+                      <Images size={13} />
+                      <span>
+                        {selectedImageIdx + 1} / {totalImages}
+                      </span>
+                    </span>
+                  </>
+                )}
+
                 <span className="zoom-hint">
                   <Maximize2 size={13} />
                   <span>ចុចមើលរូបភាពធំ</span>
                 </span>
               </div>
 
-              {card.images.length > 1 && (
-                <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+              {totalImages > 1 && (
+                <div className="detail-thumbs-strip">
                   {card.images.map((img, idx) => (
                     <button
-                      key={idx}
+                      key={`${img}-${idx}`}
                       type="button"
                       onClick={() => setSelectedImageIdx(idx)}
-                      style={{
-                        width: 68,
-                        height: 52,
-                        padding: 0,
-                        borderRadius: 10,
-                        overflow: 'hidden',
-                        border:
-                          idx === selectedImageIdx
-                            ? '2px solid var(--gold-500)'
-                            : '1px solid var(--border-subtle)',
-                      }}
+                      className={`detail-thumb-btn ${
+                        idx === selectedImageIdx ? 'active' : ''
+                      }`}
                     >
                       <img
                         src={resolveAssetUrl(img)}
-                        alt=""
-                        style={{
-                          width: '100%',
-                          height: '100%',
-                          objectFit: 'cover',
-                        }}
+                        alt={`រូបទី ${idx + 1}`}
                       />
                     </button>
                   ))}
@@ -620,10 +665,44 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
           role="dialog"
           aria-label="មើលរូបភាពធំ"
         >
+          <button
+            type="button"
+            className="lightbox-close-btn"
+            onClick={() => setLightboxOpen(false)}
+            aria-label="បិទរូបភាពធំ"
+          >
+            <X size={22} />
+          </button>
+
+          {totalImages > 1 && (
+            <>
+              <button
+                type="button"
+                className="gallery-arrow-btn gallery-arrow-left lightbox-arrow"
+                onClick={goPrevImage}
+                aria-label="រូបមុន"
+              >
+                <ChevronLeft size={24} />
+              </button>
+              <button
+                type="button"
+                className="gallery-arrow-btn gallery-arrow-right lightbox-arrow"
+                onClick={goNextImage}
+                aria-label="រូបបន្ទាប់"
+              >
+                <ChevronRight size={24} />
+              </button>
+              <div className="lightbox-counter">
+                រូបទី {selectedImageIdx + 1} / {totalImages}
+              </div>
+            </>
+          )}
+
           <img
             src={resolveAssetUrl(card.images[selectedImageIdx] || card.images[0])}
             alt={card.name}
             className="lightbox-img"
+            onClick={(e) => e.stopPropagation()}
           />
         </div>
       )}
