@@ -1,17 +1,21 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Check,
   CheckSquare,
   Cloud,
   Copy,
   Download,
   Edit3,
+  ExternalLink,
   Eye,
   EyeOff,
   ImagePlus,
+  KeyRound,
   LayoutGrid,
   LogOut,
   Plus,
+  Power,
   RotateCcw,
   Send,
   Settings,
@@ -27,7 +31,9 @@ import {
   PRICE_RANGES,
 } from '../data/initialData';
 import {
+  AdminProfile,
   CustomerOrder,
+  LicenseKeyRecord,
   OrderStatus,
   ShopSettings,
   WeddingCard,
@@ -40,14 +46,22 @@ import {
   getLowestUnitPrice,
   resolveAssetUrl,
 } from '../utils/storage';
-import { uploadShopAssetToCloud } from '../lib/supabase';
+import {
+  createLicenseKey,
+  deleteLicenseKey,
+  fetchLicenseKeys,
+  toggleLicenseKeyActive,
+  uploadShopAssetToCloud,
+} from '../lib/supabase';
 import { AdminCardEditorModal } from './AdminCardEditorModal';
 
 interface AdminDashboardProps {
   cards: WeddingCard[];
   orders: CustomerOrder[];
   settings: ShopSettings;
-  adminEmail: string;
+  adminProfile: AdminProfile;
+  shopSlug: string;
+  initialTab?: AdminTab;
   onBackToStore: () => void;
   onLogout: () => void;
   onSaveCard: (card: WeddingCard) => void;
@@ -65,13 +79,15 @@ interface AdminDashboardProps {
   onResetDemo: () => void;
 }
 
-type AdminTab = 'cards' | 'orders' | 'settings';
+export type AdminTab = 'cards' | 'orders' | 'settings' | 'keys';
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   cards,
   orders,
   settings,
-  adminEmail,
+  adminProfile,
+  shopSlug,
+  initialTab = 'cards',
   onBackToStore,
   onLogout,
   onSaveCard,
@@ -84,7 +100,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onImportBackup,
   onResetDemo,
 }) => {
-  const [activeTab, setActiveTab] = useState<AdminTab>('cards');
+  const isSuperAdmin = adminProfile.role === 'super_admin';
+  const [activeTab, setActiveTab] = useState<AdminTab>(initialTab);
+  const [licenseKeys, setLicenseKeys] = useState<LicenseKeyRecord[]>([]);
+  const [keysLoading, setKeysLoading] = useState(false);
+  const [newKeyNote, setNewKeyNote] = useState('');
+  const [newKeyStarterCards, setNewKeyStarterCards] = useState(true);
+  const [creatingKey, setCreatingKey] = useState(false);
+  const [copiedKeyId, setCopiedKeyId] = useState('');
+  const [copiedShareLink, setCopiedShareLink] = useState(false);
   const [editingCard, setEditingCard] = useState<WeddingCard | null>(null);
   const [isAddingCard, setIsAddingCard] = useState(false);
   const [orderStatusFilter, setOrderStatusFilter] = useState<
@@ -106,6 +130,91 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   useEffect(() => {
     setSettingsForm(settings);
   }, [settings]);
+
+  useEffect(() => {
+    if (!isSuperAdmin || activeTab !== 'keys') return;
+    let active = true;
+    setKeysLoading(true);
+    fetchLicenseKeys()
+      .then((list) => {
+        if (active) setLicenseKeys(list);
+      })
+      .catch((err) => console.error('Failed to load license keys:', err))
+      .finally(() => {
+        if (active) setKeysLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isSuperAdmin, activeTab]);
+
+  const handleCreateKey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (creatingKey) return;
+    setCreatingKey(true);
+    try {
+      const created = await createLicenseKey(newKeyNote, newKeyStarterCards);
+      setLicenseKeys((prev) => [created, ...prev]);
+      setNewKeyNote('');
+    } catch (err) {
+      console.error(err);
+      alert('មិនអាចបង្កើត Key បានទេ សូមសាកម្តងទៀត។');
+    } finally {
+      setCreatingKey(false);
+    }
+  };
+
+  const handleToggleKey = async (rec: LicenseKeyRecord) => {
+    try {
+      const nextActive = !rec.isActive;
+      await toggleLicenseKeyActive(
+        rec.keyCode,
+        nextActive,
+        rec.redeemedShopSlug
+      );
+      setLicenseKeys((prev) =>
+        prev.map((k) =>
+          k.keyCode === rec.keyCode ? { ...k, isActive: nextActive } : k
+        )
+      );
+    } catch (err) {
+      console.error(err);
+      alert('មិនអាចប្តូរស្ថានភាព Key បានទេ។');
+    }
+  };
+
+  const handleDeleteKey = async (keyCode: string) => {
+    if (!window.confirm(`តើអ្នកប្រាកដចង់លុប Key "${keyCode}" មែនទេ?`)) return;
+    try {
+      await deleteLicenseKey(keyCode);
+      setLicenseKeys((prev) => prev.filter((k) => k.keyCode !== keyCode));
+    } catch (err) {
+      console.error(err);
+      alert('មិនអាចលុប Key បានទេ។');
+    }
+  };
+
+  const handleCopyKeyInvite = async (rec: LicenseKeyRecord) => {
+    const activateUrl = `${window.location.origin}/?activate=1&key=${encodeURIComponent(rec.keyCode)}`;
+    const msg = [
+      `🔑 Key Activate សម្រាប់បើក Website ហាងធៀបការ (ប្រើបានរហូត)`,
+      `• Key: ${rec.keyCode}`,
+      `• ចុចលីងនេះដើម្បីចុះឈ្មោះបើកហាង៖ ${activateUrl}`,
+      `• ជំហានដំបូងសូមបំពេញ «ឈ្មោះហាង» របស់បង រួចចាំដូរ Logo ទីតាំង និងកែតម្លៃតាមក្រោយ!`,
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(msg);
+      setCopiedKeyId(rec.keyCode);
+      setTimeout(() => setCopiedKeyId(''), 2200);
+    } catch {
+      window.prompt('សូម Copy សារខាងក្រោមផ្ញើឲ្យអតិថិជន៖', msg);
+    }
+  };
+
+  const shopPublicUrl =
+    shopSlug === 'main'
+      ? `${window.location.origin}/`
+      : `${window.location.origin}/?shop=${shopSlug}`;
 
   // Keep selectedCardIds clean if cards are removed externally
   useEffect(() => {
@@ -319,7 +428,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               >
                 <Cloud size={14} color="#7ce3a9" />
                 <span>
-                  ភ្ជាប់ Cloud រួចរាល់ ({adminEmail}) — រាល់ការ Upload រូប និងកែតម្លៃនឹងបង្ហាញដល់ភ្ញៀវភ្លាមៗ
+                  ភ្ជាប់ Cloud រួចរាល់ ({adminProfile.email}) — រាល់ការ Upload រូប និងកែតម្លៃនឹងបង្ហាញដល់ភ្ញៀវភ្លាមៗ
                 </span>
               </div>
             </div>
@@ -456,6 +565,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <Settings size={16} />
               <span>ព័ត៌មានហាង &amp; បម្រុងទិន្នន័យ</span>
             </button>
+            {isSuperAdmin && (
+              <button
+                type="button"
+                className={`admin-tab ${activeTab === 'keys' ? 'active' : ''}`}
+                onClick={() => setActiveTab('keys')}
+              >
+                <KeyRound size={16} />
+                <span>Key លក់ Website</span>
+              </button>
+            )}
           </div>
 
           {activeTab === 'cards' && (
@@ -1052,6 +1171,53 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 ព័ត៌មានហាង Logo និងរូបភាពមុខទំព័រ
               </h3>
 
+              {/* Public Shop Share Link */}
+              <div
+                style={{
+                  background: '#fdf6e7',
+                  border: '1px solid var(--border-gold)',
+                  borderRadius: 14,
+                  padding: '12px 14px',
+                  marginBottom: 16,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: 10,
+                }}
+              >
+                <div>
+                  <div
+                    style={{
+                      fontSize: 12.5,
+                      fontWeight: 700,
+                      color: 'var(--gold-600)',
+                    }}
+                  >
+                    លីងវេបសាយហាងរបស់អ្នក (សម្រាប់ផ្ញើឲ្យភ្ញៀវមើល)៖
+                  </div>
+                  <div style={{ fontSize: 13.5, fontWeight: 600 }}>
+                    {shopPublicUrl}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-gold btn-sm"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(shopPublicUrl);
+                      setCopiedShareLink(true);
+                      setTimeout(() => setCopiedShareLink(false), 2000);
+                    } catch {
+                      window.prompt('សូម Copy លីងហាង៖', shopPublicUrl);
+                    }
+                  }}
+                >
+                  {copiedShareLink ? <Check size={15} /> : <Copy size={15} />}
+                  <span>{copiedShareLink ? 'បាន Copy!' : 'Copy លីងហាង'}</span>
+                </button>
+              </div>
+
               {/* Logo & Hero Banner Uploader */}
               <div className="branding-upload-grid">
                 {/* Logo Card */}
@@ -1424,24 +1590,279 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     style={{ display: 'none' }}
                   />
                 </label>
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  style={{ color: '#9e2a2b' }}
-                  onClick={() => {
-                    if (
-                      window.confirm(
-                        'តើអ្នកប្រាកដចង់កំណត់ទិន្នន័យទាំងអស់ត្រឡប់ទៅគំរូដើមវិញមែនទេ?'
-                      )
-                    ) {
-                      onResetDemo();
-                    }
+                {shopSlug === 'main' && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    style={{ color: '#9e2a2b' }}
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          'តើអ្នកប្រាកដចង់កំណត់ទិន្នន័យទាំងអស់ត្រឡប់ទៅគំរូដើមវិញមែនទេ?'
+                        )
+                      ) {
+                        onResetDemo();
+                      }
+                    }}
+                  >
+                    <RotateCcw size={15} />
+                    <span>កំណត់ត្រឡប់ទៅទិន្នន័យគំរូដើម</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 4: SUPER ADMIN LICENSE KEYS */}
+        {activeTab === 'keys' && isSuperAdmin && (
+          <div style={{ display: 'grid', gap: 20 }}>
+            <form
+              onSubmit={handleCreateKey}
+              style={{
+                background: 'var(--bg-paper)',
+                border: '1px solid var(--border-gold)',
+                borderRadius: 20,
+                padding: 22,
+                boxShadow: 'var(--shadow-sm)',
+              }}
+            >
+              <h3 style={{ marginTop: 0, marginBottom: 6 }}>
+                🔑 បង្កើត Key Activate សម្រាប់លក់ Website (ប្រើបានរហូត)
+              </h3>
+              <p
+                style={{
+                  marginTop: 0,
+                  marginBottom: 16,
+                  fontSize: 13.5,
+                  color: 'var(--ink-secondary)',
+                }}
+              >
+                ហាងនីមួយៗដែលបើកដោយ Key នឹងដាច់ដោយឡែក ១០០% —
+                ពេលគេដូរឈ្មោះហាង Logo ឬកែតម្លៃ នឹងមិនឆ្លងមកហាងរបស់បងឡើយ។
+              </p>
+
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: 12,
+                  alignItems: 'center',
+                }}
+              >
+                <input
+                  type="text"
+                  className="form-input"
+                  style={{ flex: '1 1 260px' }}
+                  placeholder="កំណត់ចំណាំឈ្មោះអ្នកទិញ / លេខទូរស័ព្ទ (ឧ. ហាងសុខា - 012...)"
+                  value={newKeyNote}
+                  onChange={(e) => setNewKeyNote(e.target.value)}
+                />
+                <label
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    fontSize: 13.5,
+                    fontWeight: 600,
+                    cursor: 'pointer',
                   }}
                 >
-                  <RotateCcw size={15} />
-                  <span>កំណត់ត្រឡប់ទៅទិន្នន័យគំរូដើម</span>
+                  <input
+                    type="checkbox"
+                    className="admin-checkbox"
+                    checked={newKeyStarterCards}
+                    onChange={(e) => setNewKeyStarterCards(e.target.checked)}
+                  />
+                  <span>មានម៉ូដធៀបស្រាប់ចូលហាងថ្មី</span>
+                </label>
+                <button
+                  type="submit"
+                  className="btn btn-burgundy"
+                  disabled={creatingKey}
+                >
+                  <Plus size={16} />
+                  <span>
+                    {creatingKey ? 'កំពុងបង្កើត...' : 'បង្កើត Key ថ្មី'}
+                  </span>
                 </button>
               </div>
+            </form>
+
+            <div className="pricing-table-wrap">
+              {keysLoading ? (
+                <div
+                  style={{
+                    padding: 36,
+                    textAlign: 'center',
+                    color: 'var(--ink-muted)',
+                  }}
+                >
+                  កំពុងទាញយកបញ្ជី Key...
+                </div>
+              ) : licenseKeys.length === 0 ? (
+                <div
+                  style={{
+                    padding: 40,
+                    textAlign: 'center',
+                    color: 'var(--ink-secondary)',
+                  }}
+                >
+                  មិនទាន់មាន Key ទេ — ចុច «+ បង្កើត Key ថ្មី» ខាងលើដើម្បីចាប់ផ្តើមលក់ Website!
+                </div>
+              ) : (
+                <div className="pricing-table-scroll">
+                  <table className="luxury-table">
+                    <thead>
+                      <tr>
+                        <th>លេខ Key Activate</th>
+                        <th>កំណត់ចំណាំអ្នកទិញ</th>
+                        <th>ម៉ូដធៀបស្រាប់</th>
+                        <th>ស្ថានភាព</th>
+                        <th>ហាងដែលបានបើក</th>
+                        <th>គ្រប់គ្រង</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {licenseKeys.map((rec) => {
+                        const isRedeemed = Boolean(rec.redeemedShopSlug);
+                        const shopUrl = rec.redeemedShopSlug
+                          ? `${window.location.origin}/?shop=${rec.redeemedShopSlug}`
+                          : '';
+                        return (
+                          <tr key={rec.keyCode}>
+                            <td>
+                              <span
+                                style={{
+                                  fontFamily: 'monospace',
+                                  fontWeight: 700,
+                                  fontSize: 14,
+                                  color: 'var(--navy-900)',
+                                  letterSpacing: '0.04em',
+                                }}
+                              >
+                                {rec.keyCode}
+                              </span>
+                            </td>
+                            <td>{rec.note || '—'}</td>
+                            <td>
+                              <span
+                                className="status-pill"
+                                style={{
+                                  background: rec.includeStarterCards
+                                    ? '#fdf3dc'
+                                    : '#f3f4f6',
+                                  color: rec.includeStarterCards
+                                    ? '#8f651d'
+                                    : '#4b5563',
+                                }}
+                              >
+                                {rec.includeStarterCards
+                                  ? 'មានម៉ូដស្រាប់'
+                                  : 'ហាងទទេ'}
+                              </span>
+                            </td>
+                            <td>
+                              <span
+                                className="status-pill"
+                                style={{
+                                  background: !rec.isActive
+                                    ? '#fde8e8'
+                                    : isRedeemed
+                                      ? '#e2f6ea'
+                                      : '#e3f2fd',
+                                  color: !rec.isActive
+                                    ? '#9e2a2b'
+                                    : isRedeemed
+                                      ? '#1e6f43'
+                                      : '#1f5f8b',
+                                }}
+                              >
+                                {!rec.isActive
+                                  ? 'បានបិទ'
+                                  : isRedeemed
+                                    ? 'កំពុងប្រើប្រាស់'
+                                    : 'មិនទាន់ប្រើ'}
+                              </span>
+                            </td>
+                            <td>
+                              {isRedeemed ? (
+                                <a
+                                  href={shopUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 5,
+                                    fontWeight: 600,
+                                    color: 'var(--burgundy-700)',
+                                  }}
+                                >
+                                  <span>
+                                    {rec.redeemedShopName ||
+                                      rec.redeemedShopSlug}
+                                  </span>
+                                  <ExternalLink size={13} />
+                                </a>
+                              ) : (
+                                <span style={{ color: 'var(--ink-muted)' }}>
+                                  រង់ចាំអតិថិជន Activate
+                                </span>
+                              )}
+                            </td>
+                            <td>
+                              <div style={{ display: 'flex', gap: 6 }}>
+                                {!isRedeemed && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-gold btn-sm"
+                                    onClick={() => handleCopyKeyInvite(rec)}
+                                  >
+                                    {copiedKeyId === rec.keyCode ? (
+                                      <Check size={14} />
+                                    ) : (
+                                      <Copy size={14} />
+                                    )}
+                                    <span>
+                                      {copiedKeyId === rec.keyCode
+                                        ? 'បាន Copy!'
+                                        : 'Copy Key + លីង'}
+                                    </span>
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  className="btn btn-outline btn-sm"
+                                  onClick={() => handleToggleKey(rec)}
+                                  title={
+                                    rec.isActive
+                                      ? 'បិទ Key / ផ្អាកហាងនេះ'
+                                      : 'បើកដំណើរការវិញ'
+                                  }
+                                >
+                                  <Power size={14} />
+                                  <span>{rec.isActive ? 'បិទ' : 'បើក'}</span>
+                                </button>
+                                {!isRedeemed && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-ghost btn-sm"
+                                    onClick={() => handleDeleteKey(rec.keyCode)}
+                                    title="លុប Key នេះ"
+                                  >
+                                    <Trash2 size={15} color="#9e2a2b" />
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           </div>
         )}

@@ -1,6 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
 import {
+  AdminProfile,
   CustomerOrder,
+  LicenseKeyRecord,
   OrderStatus,
   ShopSettings,
   WeddingCard,
@@ -49,7 +51,8 @@ interface CardRow {
 }
 
 interface SettingsRow {
-  id: number;
+  slug?: string;
+  id?: number;
   shop_name: string;
   shop_subtitle: string;
   phone: string;
@@ -61,6 +64,7 @@ interface SettingsRow {
   hero_image_url?: string;
   working_hours: string;
   exchange_rate: number;
+  is_active?: boolean;
 }
 
 interface OrderRow {
@@ -201,21 +205,27 @@ function rowToOrder(row: OrderRow): CustomerOrder {
   };
 }
 
-// ---- Public & Admin Cloud Operations ----
-export async function fetchCloudCards(): Promise<WeddingCard[]> {
+// ---- Public & Admin Cloud Operations (Multi-Shop Isolated) ----
+export async function fetchCloudCards(
+  shopSlug = 'main'
+): Promise<WeddingCard[]> {
   const { data, error } = await supabase
     .from('invitation_cards')
     .select('*')
+    .eq('shop_slug', shopSlug)
     .order('sort_order', { ascending: true })
     .order('created_at', { ascending: false });
   if (error) throw error;
   return (data as CardRow[]).map(rowToCard);
 }
 
-export async function upsertCloudCard(card: WeddingCard): Promise<WeddingCard> {
+export async function upsertCloudCard(
+  card: WeddingCard,
+  shopSlug = 'main'
+): Promise<WeddingCard> {
   const { data, error } = await supabase
     .from('invitation_cards')
-    .upsert(cardToRow(card), { onConflict: 'id' })
+    .upsert({ ...cardToRow(card), shop_slug: shopSlug }, { onConflict: 'id' })
     .select('*')
     .single();
   if (error) throw error;
@@ -250,57 +260,74 @@ export async function toggleCloudCardAvailability(
   if (error) throw error;
 }
 
-export async function fetchCloudSettings(): Promise<ShopSettings | null> {
+export async function fetchCloudSettings(
+  shopSlug = 'main'
+): Promise<ShopSettings | null> {
   const { data, error } = await supabase
-    .from('shop_settings')
+    .from('shops')
     .select('*')
-    .eq('id', 1)
+    .eq('slug', shopSlug)
     .maybeSingle();
   if (error) throw error;
   return data ? rowToSettings(data as SettingsRow) : null;
 }
 
 export async function updateCloudSettings(
-  settings: ShopSettings
+  settings: ShopSettings,
+  shopSlug = 'main'
 ): Promise<ShopSettings> {
+  const payload = {
+    shop_name: settings.shopName,
+    shop_subtitle: settings.shopSubtitle,
+    phone: settings.phone,
+    telegram_username: settings.telegramUsername,
+    facebook_page: settings.facebookPage,
+    address: settings.address,
+    map_url: settings.mapUrl || '',
+    logo_url: settings.logoUrl || '',
+    hero_image_url: settings.heroImageUrl || '',
+    working_hours: settings.workingHours,
+    exchange_rate: settings.exchangeRate,
+    updated_at: new Date().toISOString(),
+  };
+
   const { data, error } = await supabase
-    .from('shop_settings')
-    .upsert(
-      {
-        id: 1,
-        shop_name: settings.shopName,
-        shop_subtitle: settings.shopSubtitle,
-        phone: settings.phone,
-        telegram_username: settings.telegramUsername,
-        facebook_page: settings.facebookPage,
-        address: settings.address,
-        map_url: settings.mapUrl || '',
-        logo_url: settings.logoUrl || '',
-        hero_image_url: settings.heroImageUrl || '',
-        working_hours: settings.workingHours,
-        exchange_rate: settings.exchangeRate,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'id' }
-    )
+    .from('shops')
+    .update(payload)
+    .eq('slug', shopSlug)
     .select('*')
     .single();
   if (error) throw error;
+
+  // Keep legacy shop_settings row 1 synced for main shop
+  if (shopSlug === 'main') {
+    await supabase
+      .from('shop_settings')
+      .upsert({ id: 1, ...payload }, { onConflict: 'id' });
+  }
+
   return rowToSettings(data as SettingsRow);
 }
 
-export async function fetchCloudOrders(): Promise<CustomerOrder[]> {
+export async function fetchCloudOrders(
+  shopSlug = 'main'
+): Promise<CustomerOrder[]> {
   const { data, error } = await supabase
     .from('customer_orders')
     .select('*')
+    .eq('shop_slug', shopSlug)
     .order('created_at', { ascending: false });
   if (error) throw error;
   return (data as OrderRow[]).map(rowToOrder);
 }
 
-export async function insertCloudOrder(order: CustomerOrder): Promise<void> {
+export async function insertCloudOrder(
+  order: CustomerOrder,
+  shopSlug = 'main'
+): Promise<void> {
   const { error } = await supabase.from('customer_orders').insert({
     id: order.id,
+    shop_slug: shopSlug,
     order_code: order.orderCode,
     status: 'pending',
     customer_name: order.customerName,
@@ -426,4 +453,163 @@ export async function checkCurrentUserIsAdmin(userId: string): Promise<boolean> 
     .maybeSingle();
   if (error) return false;
   return Boolean(data);
+}
+
+export async function getCurrentAdminProfile(
+  userId: string
+): Promise<AdminProfile | null> {
+  const { data, error } = await supabase
+    .from('admin_users')
+    .select('user_id, email, role, shop_slug')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error || !data) return null;
+  return {
+    userId: data.user_id,
+    email: data.email || '',
+    role: data.role === 'super_admin' ? 'super_admin' : 'shop_owner',
+    shopSlug: data.shop_slug || 'main',
+  };
+}
+
+// ---- License Key & Shop Activation APIs ----
+export async function checkLicenseKeyValid(keyCode: string): Promise<{
+  valid: boolean;
+  reason?: string;
+  includeStarterCards?: boolean;
+}> {
+  const { data, error } = await supabase.rpc('check_license_key_valid', {
+    p_key_code: keyCode.trim(),
+  });
+  if (error) throw error;
+  const res = data as {
+    valid: boolean;
+    reason?: string;
+    include_starter_cards?: boolean;
+  };
+  return {
+    valid: Boolean(res?.valid),
+    reason: res?.reason,
+    includeStarterCards: Boolean(res?.include_starter_cards),
+  };
+}
+
+export async function activateShopWithKey(
+  keyCode: string,
+  shopName: string,
+  shopSlug: string
+): Promise<{
+  shopSlug: string;
+  shopName: string;
+  copiedCardsCount: number;
+}> {
+  const { data, error } = await supabase.rpc('activate_shop_with_key', {
+    p_key_code: keyCode.trim(),
+    p_shop_name: shopName.trim(),
+    p_shop_slug: shopSlug.trim(),
+  });
+  if (error) throw error;
+  const res = data as {
+    shop_slug: string;
+    shop_name: string;
+    copied_cards_count: number;
+  };
+  return {
+    shopSlug: res.shop_slug,
+    shopName: res.shop_name,
+    copiedCardsCount: res.copied_cards_count || 0,
+  };
+}
+
+function generateLicenseCode(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const part = (len: number) =>
+    Array.from({ length: len }, () =>
+      chars.charAt(Math.floor(Math.random() * chars.length))
+    ).join('');
+  return `RP-${part(4)}-${part(4)}`;
+}
+
+export async function fetchLicenseKeys(): Promise<LicenseKeyRecord[]> {
+  const { data, error } = await supabase
+    .from('license_keys')
+    .select('*, shops:redeemed_shop_slug(shop_name)')
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+
+  interface KeyJoinRow {
+    key_code: string;
+    note: string;
+    include_starter_cards: boolean;
+    is_active: boolean;
+    redeemed_shop_slug: string | null;
+    redeemed_at: string | null;
+    created_at: string;
+    shops: { shop_name: string } | null;
+  }
+
+  return ((data || []) as KeyJoinRow[]).map((row) => ({
+    keyCode: row.key_code,
+    note: row.note || '',
+    includeStarterCards: Boolean(row.include_starter_cards),
+    isActive: Boolean(row.is_active),
+    redeemedShopSlug: row.redeemed_shop_slug || null,
+    redeemedShopName: row.shops?.shop_name || undefined,
+    redeemedAt: row.redeemed_at || null,
+    createdAt: row.created_at,
+  }));
+}
+
+export async function createLicenseKey(
+  note: string,
+  includeStarterCards = true
+): Promise<LicenseKeyRecord> {
+  const keyCode = generateLicenseCode();
+  const { data, error } = await supabase
+    .from('license_keys')
+    .insert({
+      key_code: keyCode,
+      note: note.trim(),
+      include_starter_cards: includeStarterCards,
+      is_active: true,
+    })
+    .select('*')
+    .single();
+  if (error) throw error;
+  return {
+    keyCode: data.key_code,
+    note: data.note || '',
+    includeStarterCards: Boolean(data.include_starter_cards),
+    isActive: Boolean(data.is_active),
+    redeemedShopSlug: data.redeemed_shop_slug || null,
+    redeemedAt: data.redeemed_at || null,
+    createdAt: data.created_at,
+  };
+}
+
+export async function toggleLicenseKeyActive(
+  keyCode: string,
+  nextActive: boolean,
+  redeemedShopSlug?: string | null
+): Promise<void> {
+  const { error } = await supabase
+    .from('license_keys')
+    .update({ is_active: nextActive })
+    .eq('key_code', keyCode);
+  if (error) throw error;
+
+  if (redeemedShopSlug) {
+    await supabase
+      .from('shops')
+      .update({ is_active: nextActive, updated_at: new Date().toISOString() })
+      .eq('slug', redeemedShopSlug);
+  }
+}
+
+export async function deleteLicenseKey(keyCode: string): Promise<void> {
+  const { error } = await supabase
+    .from('license_keys')
+    .delete()
+    .eq('key_code', keyCode);
+  if (error) throw error;
 }

@@ -130,3 +130,23 @@ export interface ShopSettings {
   workingHours: string;
   exchangeRate: number;
 }
+
+export type AdminRole = 'super_admin' | 'shop_owner';
+
+export interface AdminProfile {
+  userId: string;
+  email: string;
+  role: AdminRole;
+  shopSlug: string;
+}
+
+export interface LicenseKeyRecord {
+  keyCode: string;
+  note: string;
+  includeStarterCards: boolean;
+  isActive: boolean;
+  redeemedShopSlug: string | null;
+  redeemedShopName?: string;
+  redeemedAt: string | null;
+  createdAt: string;
+}

@@ -1,23 +1,26 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, KeyRound, Lock, LogIn, ShieldCheck, UserPlus } from 'lucide-react';
 import {
-  checkCurrentUserIsAdmin,
   checkHasRegisteredAdmin,
+  getCurrentAdminProfile,
   supabase,
 } from '../lib/supabase';
+import { AdminProfile } from '../types/wedding';
 import { resolveAssetUrl } from '../utils/storage';
 
 interface AdminAuthGateProps {
   shopName: string;
   logoUrl?: string;
   onBackToStore: () => void;
-  onAuthenticated: (email: string) => void;
+  onOpenActivate: () => void;
+  onAuthenticated: (profile: AdminProfile) => void;
 }
 
 export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
   shopName,
   logoUrl,
   onBackToStore,
+  onOpenActivate,
   onAuthenticated,
 }) => {
   const [checking, setChecking] = useState(true);
@@ -46,10 +49,10 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
 
         const session = sessionRes.data.session;
         if (session?.user) {
-          const ok = await checkCurrentUserIsAdmin(session.user.id);
+          const profile = await getCurrentAdminProfile(session.user.id);
           if (!active) return;
-          if (ok) {
-            onAuthenticated(session.user.email || '');
+          if (profile) {
+            onAuthenticated(profile);
             return;
           } else {
             setNotAdminEmail(session.user.email || '');
@@ -99,9 +102,9 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
           return;
         }
         if (data.session && data.user) {
-          const ok = await checkCurrentUserIsAdmin(data.user.id);
-          if (ok) {
-            onAuthenticated(data.user.email || cleanEmail);
+          const profile = await getCurrentAdminProfile(data.user.id);
+          if (profile) {
+            onAuthenticated(profile);
             return;
           }
         }
@@ -120,9 +123,9 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
           return;
         }
         if (data.user) {
-          const ok = await checkCurrentUserIsAdmin(data.user.id);
-          if (ok) {
-            onAuthenticated(data.user.email || cleanEmail);
+          const profile = await getCurrentAdminProfile(data.user.id);
+          if (profile) {
+            onAuthenticated(profile);
           } else {
             await supabase.auth.signOut();
             setErrorMsg('គណនីនេះមិនមានសិទ្ធិគ្រប់គ្រងហាងទេ។');
@@ -342,15 +345,26 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
           )}
         </div>
 
-        <button
-          type="button"
-          className="btn btn-outline btn-sm"
-          onClick={onBackToStore}
-          style={{ width: '100%', marginTop: 12 }}
-        >
-          <ArrowLeft size={15} />
-          <span>ត្រឡប់ទៅទំព័រហាង</span>
-        </button>
+        <div style={{ display: 'grid', gap: 8, marginTop: 12 }}>
+          <button
+            type="button"
+            className="btn btn-gold btn-sm"
+            onClick={onOpenActivate}
+            style={{ width: '100%' }}
+          >
+            <KeyRound size={15} />
+            <span>មាន Key Activate? ចុះឈ្មោះបើកហាងថ្មី</span>
+          </button>
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={onBackToStore}
+            style={{ width: '100%' }}
+          >
+            <ArrowLeft size={15} />
+            <span>ត្រឡប់ទៅទំព័រហាង</span>
+          </button>
+        </div>
       </div>
     </div>
   );

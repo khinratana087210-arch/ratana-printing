@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { AdminAuthGate } from './components/AdminAuthGate';
-import { AdminDashboard } from './components/AdminDashboard';
+import { AdminDashboard, AdminTab } from './components/AdminDashboard';
 import { CardDetailModal } from './components/CardDetailModal';
 import { CatalogSection } from './components/CatalogSection';
 import { FavoritesDrawer } from './components/FavoritesDrawer';
@@ -9,6 +9,7 @@ import { Footer } from './components/Footer';
 import { HeroSection } from './components/HeroSection';
 import { Navbar } from './components/Navbar';
 import { PricingGuideSection } from './components/PricingGuideSection';
+import { ShopActivatePage } from './components/ShopActivatePage';
 import {
   INITIAL_CARDS,
   INITIAL_SHOP_SETTINGS,
@@ -28,6 +29,7 @@ import {
   upsertCloudCard,
 } from './lib/supabase';
 import {
+  AdminProfile,
   CustomerOrder,
   EventTypeId,
   OrderStatus,
@@ -43,22 +45,44 @@ import {
 } from './utils/storage';
 
 export function App() {
-  const [cards, setCards] = useState<WeddingCard[]>(INITIAL_CARDS);
+  const initialParams = useMemo(() => {
+    try {
+      const p = new URLSearchParams(window.location.search);
+      const rawShop = (p.get('shop') || 'main')
+        .toLowerCase()
+        .replace(/[^a-z0-9-]/g, '');
+      return {
+        shopSlug: rawShop || 'main',
+        activate: p.get('activate') === '1',
+        activateKey: p.get('key') || '',
+        admin: p.get('admin') === '1',
+      };
+    } catch {
+      return { shopSlug: 'main', activate: false, activateKey: '', admin: false };
+    }
+  }, []);
+
+  const [shopSlug, setShopSlug] = useState<string>(initialParams.shopSlug);
+  const [shopNotFound, setShopNotFound] = useState(false);
+  const [cards, setCards] = useState<WeddingCard[]>(() =>
+    initialParams.shopSlug === 'main' ? INITIAL_CARDS : []
+  );
   const [favorites, setFavorites] = useState<string[]>(() =>
-    loadFromStorage(STORAGE_KEYS.FAVORITES, ['card-2', 'card-1'])
+    loadFromStorage(
+      `${STORAGE_KEYS.FAVORITES}_${initialParams.shopSlug}`,
+      initialParams.shopSlug === 'main' ? ['card-2', 'card-1'] : []
+    )
   );
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
   const [settings, setSettings] = useState<ShopSettings>(INITIAL_SHOP_SETTINGS);
 
-  const [viewMode, setViewMode] = useState<'store' | 'admin'>(() => {
-    try {
-      const params = new URLSearchParams(window.location.search);
-      return params.get('admin') === '1' ? 'admin' : 'store';
-    } catch {
-      return 'store';
-    }
+  const [viewMode, setViewMode] = useState<'store' | 'admin' | 'activate'>(() => {
+    if (initialParams.activate) return 'activate';
+    if (initialParams.admin) return 'admin';
+    return 'store';
   });
-  const [adminEmail, setAdminEmail] = useState<string>('');
+  const [adminProfile, setAdminProfile] = useState<AdminProfile | null>(null);
+  const [adminInitialTab, setAdminInitialTab] = useState<AdminTab>('cards');
   const [activeEventType, setActiveEventType] = useState<EventTypeId>('wedding');
   const [activePriceRange, setActivePriceRange] = useState<PriceRangeId>('all');
   const [selectedCard, setSelectedCard] = useState<WeddingCard | null>(null);
@@ -72,13 +96,19 @@ export function App() {
     }, 2800);
   }, []);
 
-  // Load live catalog & settings from Supabase Cloud
-  const loadPublicCloudData = useCallback(async () => {
+  // Load live catalog & settings from Supabase Cloud for the active shopSlug
+  const loadPublicCloudData = useCallback(async (targetSlug: string) => {
     try {
       const [cloudCards, cloudSettings] = await Promise.all([
-        fetchCloudCards(),
-        fetchCloudSettings(),
+        fetchCloudCards(targetSlug),
+        fetchCloudSettings(targetSlug),
       ]);
+      if (!cloudSettings && targetSlug !== 'main') {
+        setShopNotFound(true);
+        setCards([]);
+        return;
+      }
+      setShopNotFound(false);
       setCards(cloudCards);
       if (cloudSettings) {
         setSettings(cloudSettings);
@@ -89,17 +119,18 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    loadPublicCloudData();
-  }, [loadPublicCloudData]);
+    loadPublicCloudData(shopSlug);
+  }, [loadPublicCloudData, shopSlug]);
 
-  // When admin logs in, fetch full cards (including hidden) + customer orders
-  const loadAdminCloudData = useCallback(async () => {
+  // When admin logs in, fetch full cards (including hidden) + customer orders for their shop
+  const loadAdminCloudData = useCallback(async (targetSlug: string) => {
     try {
       const [cloudCards, cloudOrders, cloudSettings] = await Promise.all([
-        fetchCloudCards(),
-        fetchCloudOrders(),
-        fetchCloudSettings(),
+        fetchCloudCards(targetSlug),
+        fetchCloudOrders(targetSlug),
+        fetchCloudSettings(targetSlug),
       ]);
+      setShopNotFound(false);
       setCards(cloudCards);
       setOrders(cloudOrders);
       if (cloudSettings) setSettings(cloudSettings);
@@ -109,14 +140,14 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (viewMode === 'admin' && adminEmail) {
-      loadAdminCloudData();
+    if (viewMode === 'admin' && adminProfile) {
+      loadAdminCloudData(shopSlug);
     }
-  }, [viewMode, adminEmail, loadAdminCloudData]);
+  }, [viewMode, adminProfile, shopSlug, loadAdminCloudData]);
 
   useEffect(() => {
-    saveToStorage(STORAGE_KEYS.FAVORITES, favorites);
-  }, [favorites]);
+    saveToStorage(`${STORAGE_KEYS.FAVORITES}_${shopSlug}`, favorites);
+  }, [favorites, shopSlug]);
 
   // Keep browser tab title & favicon synced with shop settings
   useEffect(() => {
@@ -209,7 +240,7 @@ export function App() {
       unlockedPromos,
     };
     try {
-      await insertCloudOrder(newOrder);
+      await insertCloudOrder(newOrder, shopSlug);
     } catch {
       // Non-blocking: Telegram link already opened for customer
     }
@@ -218,7 +249,7 @@ export function App() {
   // ---- Admin Cloud Handlers ----
   const handleSaveCard = async (saved: WeddingCard) => {
     try {
-      const persisted = await upsertCloudCard(saved);
+      const persisted = await upsertCloudCard(saved, shopSlug);
       setCards((prev) => {
         const exists = prev.some((c) => c.id === persisted.id);
         return exists
@@ -302,7 +333,7 @@ export function App() {
 
   const handleUpdateSettings = async (next: ShopSettings) => {
     try {
-      const saved = await updateCloudSettings(next);
+      const saved = await updateCloudSettings(next, shopSlug);
       setSettings(saved);
       showToast('បានរក្សាទុកព័ត៌មានហាងលើ Cloud រួចរាល់!');
     } catch (err) {
@@ -318,10 +349,10 @@ export function App() {
   }) => {
     try {
       for (const card of data.cards) {
-        await upsertCloudCard(card);
+        await upsertCloudCard(card, shopSlug);
       }
-      await updateCloudSettings(data.settings);
-      await loadAdminCloudData();
+      await updateCloudSettings(data.settings, shopSlug);
+      await loadAdminCloudData(shopSlug);
       showToast('បានផ្ទុកទិន្នន័យ Backup ចូល Cloud ដោយជោគជ័យ!');
     } catch (err) {
       console.error(err);
@@ -332,10 +363,10 @@ export function App() {
   const handleResetDemo = async () => {
     try {
       for (const card of INITIAL_CARDS) {
-        await upsertCloudCard(card);
+        await upsertCloudCard(card, shopSlug);
       }
-      await updateCloudSettings(INITIAL_SHOP_SETTINGS);
-      await loadAdminCloudData();
+      await updateCloudSettings(INITIAL_SHOP_SETTINGS, shopSlug);
+      await loadAdminCloudData(shopSlug);
       showToast('បានផ្ទុកទិន្នន័យគំរូដើមចូល Cloud វិញរួចរាល់');
     } catch (err) {
       console.error(err);
@@ -345,28 +376,69 @@ export function App() {
 
   const handleExitAdminToStore = () => {
     setViewMode('store');
-    if (window.location.search.includes('admin=1')) {
-      window.history.replaceState({}, '', window.location.pathname);
-    }
-    loadPublicCloudData();
+    const cleanUrl = shopSlug === 'main' ? window.location.pathname : `/?shop=${shopSlug}`;
+    window.history.replaceState({}, '', cleanUrl);
+    loadPublicCloudData(shopSlug);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleLogoutAdmin = async () => {
     await supabase.auth.signOut();
-    setAdminEmail('');
+    setAdminProfile(null);
     showToast('បានចាកចេញពីផ្ទាំងគ្រប់គ្រងរួចរាល់');
   };
 
+  const handleAdminAuthenticated = (
+    profile: AdminProfile,
+    openSettingsTab = false
+  ) => {
+    // Shop owners are strictly routed to their own shop_slug
+    const targetSlug =
+      profile.role === 'super_admin' ? shopSlug : profile.shopSlug;
+    setShopSlug(targetSlug);
+    setAdminProfile(profile);
+    setAdminInitialTab(openSettingsTab ? 'settings' : 'cards');
+    setViewMode('admin');
+    const nextUrl =
+      targetSlug === 'main'
+        ? '/?admin=1'
+        : `/?shop=${targetSlug}&admin=1`;
+    window.history.replaceState({}, '', nextUrl);
+  };
+
+  if (viewMode === 'activate') {
+    return (
+      <>
+        <ShopActivatePage
+          initialKey={initialParams.activateKey}
+          onBackToStore={handleExitAdminToStore}
+          onActivated={(profile, openSettings) =>
+            handleAdminAuthenticated(profile, Boolean(openSettings))
+          }
+        />
+        {toastMsg && (
+          <div className="toast" role="status">
+            <Sparkles size={15} color="#e3c481" />
+            <span>{toastMsg}</span>
+          </div>
+        )}
+      </>
+    );
+  }
+
   if (viewMode === 'admin') {
-    if (!adminEmail) {
+    if (!adminProfile) {
       return (
         <>
           <AdminAuthGate
             shopName={settings.shopName}
             logoUrl={settings.logoUrl}
             onBackToStore={handleExitAdminToStore}
-            onAuthenticated={(email) => setAdminEmail(email)}
+            onOpenActivate={() => {
+              setViewMode('activate');
+              window.history.replaceState({}, '', '/?activate=1');
+            }}
+            onAuthenticated={(profile) => handleAdminAuthenticated(profile)}
           />
           {toastMsg && (
             <div className="toast" role="status">
@@ -384,7 +456,9 @@ export function App() {
           cards={cards}
           orders={orders}
           settings={settings}
-          adminEmail={adminEmail}
+          adminProfile={adminProfile}
+          shopSlug={shopSlug}
+          initialTab={adminInitialTab}
           onBackToStore={handleExitAdminToStore}
           onLogout={handleLogoutAdmin}
           onSaveCard={handleSaveCard}
@@ -404,6 +478,45 @@ export function App() {
           </div>
         )}
       </>
+    );
+  }
+
+  if (shopNotFound) {
+    return (
+      <div
+        className="admin-shell"
+        style={{ display: 'grid', placeItems: 'center', padding: 24 }}
+      >
+        <div
+          style={{
+            maxWidth: 460,
+            background: 'var(--bg-paper)',
+            border: '1px solid var(--border-gold)',
+            borderRadius: 22,
+            padding: 28,
+            textAlign: 'center',
+            boxShadow: 'var(--shadow-md)',
+          }}
+        >
+          <h2 className="font-moul" style={{ marginTop: 0, fontSize: 20 }}>
+            រកមិនឃើញហាងនេះទេ
+          </h2>
+          <p style={{ color: 'var(--ink-secondary)', fontSize: 14 }}>
+            លីងហាងនេះមិនត្រឹមត្រូវ ឬត្រូវបានផ្អាកបណ្តោះអាសន្ន។
+          </p>
+          <button
+            type="button"
+            className="btn btn-gold"
+            onClick={() => {
+              setShopSlug('main');
+              setShopNotFound(false);
+              window.history.replaceState({}, '', '/');
+            }}
+          >
+            ត្រឡប់ទៅទំព័រដើម
+          </button>
+        </div>
+      </div>
     );
   }
 
