@@ -62,7 +62,10 @@ export function getActivePriceTier(
     return sorted[0];
   }
 
-  for (const tier of sorted) {
+  // Check from highest minQty downward so shared boundaries (e.g. 100-300 & 300-500)
+  // give the customer the better tier at 300 and 500.
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    const tier = sorted[i];
     const withinMin = quantity >= tier.minQty;
     const withinMax = tier.maxQty === null || quantity <= tier.maxQty;
     if (withinMin && withinMax) {

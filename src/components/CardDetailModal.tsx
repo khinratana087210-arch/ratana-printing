@@ -281,91 +281,100 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
               )}
 
               {/* DEDICATED PROMOTION & PRICING DESCRIPTION BOX */}
-              <div className="promo-box">
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    marginBottom: 8,
-                    color: 'var(--burgundy-700)',
-                    fontWeight: 700,
-                    fontSize: 15,
-                  }}
-                >
-                  <Gift size={18} />
-                  <span>ការពិពណ៌នាតម្លៃ និងប្រូម៉ូសិនពិសេស</span>
-                </div>
+              {(card.promotionDescription?.trim() ||
+                (card.promoRules?.length || 0) > 0) && (
+                <div className="promo-box">
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      marginBottom: 8,
+                      color: 'var(--burgundy-700)',
+                      fontWeight: 700,
+                      fontSize: 15,
+                    }}
+                  >
+                    <Gift size={18} />
+                    <span>ការពិពណ៌នាតម្លៃ និងប្រូម៉ូសិនពិសេស</span>
+                  </div>
 
-                <p
-                  style={{
-                    margin: '0 0 12px',
-                    fontSize: 13.8,
-                    lineHeight: 1.85,
-                    color: 'var(--ink-primary)',
-                  }}
-                >
-                  {card.promotionDescription}
-                </p>
+                  {card.promotionDescription?.trim() && (
+                    <p
+                      style={{
+                        margin: '0 0 12px',
+                        fontSize: 13.8,
+                        lineHeight: 1.85,
+                        color: 'var(--ink-primary)',
+                      }}
+                    >
+                      {card.promotionDescription}
+                    </p>
+                  )}
 
-                {card.promoRules?.length > 0 && (
-                  <div style={{ display: 'grid', gap: 8 }}>
-                    {card.promoRules.map((rule) => {
-                      const isUnlocked = estimate.quantity >= rule.minQty;
-                      return (
-                        <div
-                          key={rule.id}
-                          className={`promo-milestone ${isUnlocked ? 'unlocked' : ''}`}
-                          onClick={() => {
-                            if (!card.isFlatPackage) {
-                              setQuantity(rule.minQty);
-                            }
-                          }}
-                          style={{
-                            cursor: card.isFlatPackage ? 'default' : 'pointer',
-                          }}
-                        >
-                          <Sparkles
-                            size={16}
-                            color={isUnlocked ? '#1e6f43' : '#b58632'}
-                            style={{ marginTop: 3, flexShrink: 0 }}
-                          />
-                          <div style={{ flex: 1 }}>
-                            <div
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                flexWrap: 'wrap',
-                                gap: 6,
-                                marginBottom: 2,
-                              }}
-                            >
-                              <strong style={{ fontSize: 13.5 }}>
-                                {rule.title}
-                              </strong>
-                              <span
-                                className="promo-milestone-badge"
+                  {card.promoRules?.length > 0 && (
+                    <div style={{ display: 'grid', gap: 8 }}>
+                      {card.promoRules.map((rule) => {
+                        const isUnlocked = estimate.quantity >= rule.minQty;
+                        return (
+                          <div
+                            key={rule.id}
+                            className={`promo-milestone ${isUnlocked ? 'unlocked' : ''}`}
+                            onClick={() => {
+                              if (!card.isFlatPackage) {
+                                setQuantity(rule.minQty);
+                              }
+                            }}
+                            style={{
+                              cursor: card.isFlatPackage
+                                ? 'default'
+                                : 'pointer',
+                            }}
+                          >
+                            <Sparkles
+                              size={16}
+                              color={isUnlocked ? '#1e6f43' : '#b58632'}
+                              style={{ marginTop: 3, flexShrink: 0 }}
+                            />
+                            <div style={{ flex: 1 }}>
+                              <div
                                 style={{
-                                  background: isUnlocked ? '#d1f2df' : '#f3eadb',
-                                  color: isUnlocked ? '#176038' : '#8f651d',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  flexWrap: 'wrap',
+                                  gap: 6,
+                                  marginBottom: 2,
                                 }}
                               >
-                                {isUnlocked
-                                  ? '✓ ទទួលបានប្រូម៉ូសិននេះ'
-                                  : 'ចុចជ្រើសចំនួននេះ'}
-                              </span>
-                            </div>
-                            <div style={{ color: 'var(--ink-secondary)' }}>
-                              {rule.detail}
+                                <strong style={{ fontSize: 13.5 }}>
+                                  {rule.title}
+                                </strong>
+                                <span
+                                  className="promo-milestone-badge"
+                                  style={{
+                                    background: isUnlocked
+                                      ? '#d1f2df'
+                                      : '#f3eadb',
+                                    color: isUnlocked ? '#176038' : '#8f651d',
+                                  }}
+                                >
+                                  {isUnlocked
+                                    ? '✓ ទទួលបានប្រូម៉ូសិននេះ'
+                                    : 'ចុចជ្រើសចំនួននេះ'}
+                                </span>
+                              </div>
+                              <div style={{ color: 'var(--ink-secondary)' }}>
+                                {rule.detail}
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
 
               <p
                 style={{

@@ -29,33 +29,94 @@ interface AdminCardEditorModalProps {
   onSave: (card: WeddingCard) => void;
 }
 
-const DEFAULT_TIERS: PriceTier[] = [
-  { id: 't1', minQty: 100, maxQty: 299, unitPrice: 1000, label: '១០០ – ២៩៩ សន្លឹក' },
-  { id: 't2', minQty: 300, maxQty: 499, unitPrice: 900, label: '៣០០ – ៤៩៩ សន្លឹក' },
-  { id: 't3', minQty: 500, maxQty: 999, unitPrice: 850, label: '៥០០ – ៩៩៩ សន្លឹក' },
-  { id: 't4', minQty: 1000, maxQty: null, unitPrice: 800, label: '១,០០០ សន្លឹកឡើងទៅ' },
+interface UnifiedTierPromoRow {
+  id: string;
+  minQty: number;
+  maxQty: number | null;
+  label: string;
+  unitPrice: string;
+  promoDetail: string;
+}
+
+function formatRangeLabel(minQty: number, maxQty: number | null): string {
+  const minText = minQty.toLocaleString('en-US');
+  if (maxQty === null || maxQty <= 0) {
+    return `យកចាប់ពី ${minText} សន្លឹកឡើងទៅ`;
+  }
+  const maxText = maxQty.toLocaleString('en-US');
+  return `យកចាប់ពី ${minText} – ${maxText} សន្លឹក`;
+}
+
+const DEFAULT_UNIFIED_ROWS: UnifiedTierPromoRow[] = [
+  {
+    id: 'tp-100-300',
+    minQty: 100,
+    maxQty: 300,
+    label: 'យកចាប់ពី 100 – 300 សន្លឹក',
+    unitPrice: '',
+    promoDetail: '',
+  },
+  {
+    id: 'tp-300-500',
+    minQty: 300,
+    maxQty: 500,
+    label: 'យកចាប់ពី 300 – 500 សន្លឹក',
+    unitPrice: '',
+    promoDetail: '',
+  },
+  {
+    id: 'tp-500-1000',
+    minQty: 500,
+    maxQty: 1000,
+    label: 'យកចាប់ពី 500 – 1,000 សន្លឹក',
+    unitPrice: '',
+    promoDetail: '',
+  },
 ];
 
-const DEFAULT_PROMOS: PromoRule[] = [
-  {
-    id: 'p1',
-    minQty: 300,
-    title: 'យកចាប់ពី ៣០០ សន្លឹក',
-    detail: 'ថែមធៀបឌីជីថលរូបភាព HD ១ ឈុត និងរចនា QR ផែនទីឥតគិតថ្លៃ',
-  },
-  {
-    id: 'p2',
-    minQty: 500,
-    title: 'យកចាប់ពី ៥០០ សន្លឹក',
-    detail: 'បញ្ចុះតម្លៃពិសេស + ថែមធៀប ១៥ សន្លឹក + ដឹកជញ្ជូនឥតគិតថ្លៃភ្នំពេញ',
-  },
-  {
-    id: 'p3',
-    minQty: 1000,
-    title: 'យកចាប់ពី ១,០០០ សន្លឹក',
-    detail: 'តម្លៃពិសេសបំផុត + ថែមធៀប ៣០ សន្លឹក + សៀវភៅចងដៃ ១ ក្បាល',
-  },
-];
+function buildInitialUnifiedRows(
+  initialCard: WeddingCard | null
+): UnifiedTierPromoRow[] {
+  if (!initialCard || !initialCard.pricingTiers.length) {
+    return DEFAULT_UNIFIED_ROWS.map((r) => ({ ...r }));
+  }
+
+  const usedPromoIds = new Set<string>();
+  const rows: UnifiedTierPromoRow[] = initialCard.pricingTiers.map((tier) => {
+    const matchedPromo = initialCard.promoRules?.find(
+      (p) => p.minQty === tier.minQty && !usedPromoIds.has(p.id)
+    );
+    if (matchedPromo) {
+      usedPromoIds.add(matchedPromo.id);
+    }
+    return {
+      id: tier.id,
+      minQty: tier.minQty,
+      maxQty: tier.maxQty,
+      label:
+        tier.label ||
+        formatRangeLabel(tier.minQty, tier.maxQty),
+      unitPrice: tier.unitPrice > 0 ? String(tier.unitPrice) : '',
+      promoDetail: matchedPromo?.detail || '',
+    };
+  });
+
+  // Preserve any extra promo rules whose minQty wasn't in pricingTiers
+  for (const rule of initialCard.promoRules || []) {
+    if (!usedPromoIds.has(rule.id)) {
+      rows.push({
+        id: rule.id,
+        minQty: rule.minQty,
+        maxQty: null,
+        label: rule.title || formatRangeLabel(rule.minQty, null),
+        unitPrice: '',
+        promoDetail: rule.detail,
+      });
+    }
+  }
+
+  return rows;
+}
 
 export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
   initialCard,
@@ -81,12 +142,12 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
   const [tagline, setTagline] = useState(initialCard?.tagline || '');
   const [description, setDescription] = useState(initialCard?.description || '');
   const [promotionDescription, setPromotionDescription] = useState(
-    initialCard?.promotionDescription ||
-      'យក ១០០–២៩៩ សន្លឹក តម្លៃ 1,000៛/សន្លឹក | យក ៣០០–៤៩៩ សន្លឹក តម្លៃ 900៛/សន្លឹក (ថែមធៀបឌីជីថល) | យក ៥០០ សន្លឹកឡើងទៅ តម្លៃ 850៛/សន្លឹក (ថែមធៀប ១៥ សន្លឹក + ដឹកជញ្ជូនឥតគិតថ្លៃ) | យក ១,០០០ សន្លឹកឡើងទៅ តម្លៃ 800៛/សន្លឹក (ថែមធៀប ៣០ សន្លឹក + សៀវភៅចងដៃ)។'
+    initialCard?.promotionDescription || ''
   );
-  const [promoRules, setPromoRules] = useState<PromoRule[]>(
-    initialCard?.promoRules?.length ? initialCard.promoRules : DEFAULT_PROMOS
+  const [unifiedRows, setUnifiedRows] = useState<UnifiedTierPromoRow[]>(() =>
+    buildInitialUnifiedRows(initialCard)
   );
+  const [formError, setFormError] = useState('');
   const [images, setImages] = useState<string[]>(
     initialCard?.images?.length
       ? initialCard.images
@@ -119,9 +180,6 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
       { name: 'ក្រែម-មាស', hex: '#EADCC5' },
       { name: 'ក្រហមក្រមៅ-មាស', hex: '#5C1D24' },
     ]
-  );
-  const [tiers, setTiers] = useState<PriceTier[]>(
-    initialCard?.pricingTiers.length ? initialCard.pricingTiers : DEFAULT_TIERS
   );
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState('');
@@ -272,50 +330,53 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
     });
   };
 
-  const updateTier = (idx: number, patch: Partial<PriceTier>) => {
-    setTiers((prev) =>
-      prev.map((tier, i) => (i === idx ? { ...tier, ...patch } : tier))
+  const updateUnifiedRow = (
+    idx: number,
+    patch: Partial<UnifiedTierPromoRow>
+  ) => {
+    setFormError('');
+    setUnifiedRows((prev) =>
+      prev.map((row, i) => {
+        if (i !== idx) return row;
+        const next = { ...row, ...patch };
+        if (
+          !isFlatPackage &&
+          ('minQty' in patch || 'maxQty' in patch)
+        ) {
+          next.label = formatRangeLabel(next.minQty, next.maxQty);
+        }
+        return next;
+      })
     );
   };
 
-  const addTier = () => {
-    setTiers((prev) => [
-      ...prev,
-      {
-        id: `t-${Date.now()}`,
-        minQty: isFlatPackage ? 1 : 500,
-        maxQty: isFlatPackage ? 1 : null,
-        unitPrice: isFlatPackage ? 150000 : 1000,
-        label: isFlatPackage ? 'កញ្ចប់ថ្មី' : '៥០០ សន្លឹកឡើងទៅ',
-      },
-    ]);
+  const addUnifiedRow = () => {
+    setUnifiedRows((prev) => {
+      const last = prev[prev.length - 1];
+      const nextMin = isFlatPackage
+        ? 1
+        : last?.maxQty
+          ? last.maxQty
+          : (last?.minQty || 500) + 500;
+      return [
+        ...prev,
+        {
+          id: `tp-${Date.now()}`,
+          minQty: nextMin,
+          maxQty: isFlatPackage ? 1 : null,
+          label: isFlatPackage
+            ? 'កញ្ចប់ថ្មី'
+            : formatRangeLabel(nextMin, null),
+          unitPrice: '',
+          promoDetail: '',
+        },
+      ];
+    });
   };
 
-  const removeTier = (idx: number) => {
-    if (tiers.length <= 1) return;
-    setTiers((prev) => prev.filter((_, i) => i !== idx));
-  };
-
-  const updatePromo = (idx: number, patch: Partial<PromoRule>) => {
-    setPromoRules((prev) =>
-      prev.map((p, i) => (i === idx ? { ...p, ...patch } : p))
-    );
-  };
-
-  const addPromo = () => {
-    setPromoRules((prev) => [
-      ...prev,
-      {
-        id: `p-${Date.now()}`,
-        minQty: 500,
-        title: 'យកចាប់ពី ៥០០ សន្លឹក',
-        detail: 'បញ្ចុះតម្លៃពិសេស + ថែមជូនពិសេស',
-      },
-    ]);
-  };
-
-  const removePromo = (idx: number) => {
-    setPromoRules((prev) => prev.filter((_, i) => i !== idx));
+  const removeUnifiedRow = (idx: number) => {
+    if (unifiedRows.length <= 1) return;
+    setUnifiedRows((prev) => prev.filter((_, i) => i !== idx));
   };
 
   const updateColor = (idx: number, patch: Partial<ColorOption>) => {
@@ -327,6 +388,40 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !code.trim()) return;
+
+    const builtTiers: PriceTier[] = unifiedRows
+      .map((row) => {
+        const parsedPrice = parseInt(row.unitPrice, 10);
+        if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) return null;
+        return {
+          id: row.id,
+          minQty: isFlatPackage ? 1 : Math.max(1, row.minQty || 1),
+          maxQty: isFlatPackage ? 1 : row.maxQty,
+          unitPrice: parsedPrice,
+          label: isFlatPackage
+            ? row.label.trim() || 'កញ្ចប់ធៀបឌីជីថល'
+            : formatRangeLabel(Math.max(1, row.minQty || 1), row.maxQty),
+        };
+      })
+      .filter((t): t is PriceTier => t !== null);
+
+    if (builtTiers.length === 0) {
+      setFormError(
+        'សូមបញ្ចូលតម្លៃ (ជារៀល ៛) យ៉ាងហោចណាស់ ១ កម្រិត មុនពេលរក្សាទុក!'
+      );
+      return;
+    }
+
+    const builtPromos: PromoRule[] = unifiedRows
+      .filter((row) => row.promoDetail.trim().length > 0)
+      .map((row) => ({
+        id: `promo-${row.id}`,
+        minQty: isFlatPackage ? 1 : Math.max(1, row.minQty || 1),
+        title: isFlatPackage
+          ? row.label.trim() || 'ប្រូម៉ូសិនពិសេស'
+          : formatRangeLabel(Math.max(1, row.minQty || 1), row.maxQty),
+        detail: row.promoDetail.trim(),
+      }));
 
     const cleanIncludes = includesText
       .split('\n')
@@ -345,20 +440,20 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
       description:
         description.trim() ||
         'ធៀបការរចនាយ៉ាងប្រណិត ស័ក្តិសមសម្រាប់ថ្ងៃសិរីមង្គលរបស់លោកអ្នក។',
-      promotionDescription:
-        promotionDescription.trim() ||
-        'កុម្ម៉ង់កាន់តែច្រើន តម្លៃកាន់តែពិសេស និងមានប្រូម៉ូសិនថែមជូន។',
-      promoRules: promoRules.filter((p) => p.title.trim() || p.detail.trim()),
+      promotionDescription: promotionDescription.trim(),
+      promoRules: builtPromos,
       images: images.length ? images : ['/images/card-khmer-royal.jpg'],
       paperType: paperType.trim(),
       dimensions: dimensions.trim(),
       leadTime: leadTime.trim(),
-      minOrderQty: isFlatPackage ? 1 : Math.max(1, minOrderQty),
+      minOrderQty: isFlatPackage
+        ? 1
+        : Math.max(1, Math.min(...builtTiers.map((t) => t.minQty), minOrderQty)),
       isFlatPackage,
       includes: cleanIncludes.length
         ? cleanIncludes
         : ['សន្លឹកធៀបការ និងស្រោមសំបុត្រ'],
-      pricingTiers: tiers,
+      pricingTiers: builtTiers,
       colors: colors.filter((c) => c.name.trim()),
       featured,
       available,
@@ -680,7 +775,7 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
               />
             </div>
 
-            {/* DEDICATED PROMOTION DESCRIPTION */}
+            {/* OPTIONAL GENERAL PROMOTION NOTE */}
             <div className="form-group full">
               <label
                 className="form-label"
@@ -693,15 +788,15 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
               >
                 <Gift size={15} />
                 <span>
-                  ការពិពណ៌នាប្រូម៉ូសិន និងលក្ខខណ្ឌតម្លៃ (យកប៉ុន្មានធៀប មានប្រូម៉ូសិន និងតម្លៃយ៉ាងម៉េចខ្លះ) *
+                  កំណត់ចំណាំប្រូម៉ូសិនទូទៅ (ជម្រើសបន្ថែម — អាចទុកទទេបាន)
                 </span>
               </label>
               <textarea
                 className="form-textarea"
-                style={{ minHeight: 96 }}
+                style={{ minHeight: 74 }}
                 value={promotionDescription}
                 onChange={(e) => setPromotionDescription(e.target.value)}
-                placeholder="ឧ. យក ១០០–២៩៩ សន្លឹក តម្លៃ 1,000៛ | យក ៣០០ សន្លឹក តម្លៃ 900៛ (ថែមធៀបឌីជីថល) | យក ៥០០ សន្លឹក តម្លៃ 850៛ (ថែមធៀប ១៥ សន្លឹក)..."
+                placeholder="ឧ. រាល់ការកុម្ម៉ង់មានសេវារចនាអក្សរ និងដាក់ QR ផែនទីឥតគិតថ្លៃ... (ឬអាចដាក់លម្អិតក្នុងកម្រិតតម្លៃខាងក្រោម)"
               />
             </div>
 
@@ -790,163 +885,152 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
             )}
           </div>
 
-          {/* Pricing Tiers Editor (KHR) */}
-          <div style={{ marginBottom: 20 }}>
+          {/* Unified Price & Promotion Tiers Editor */}
+          <div style={{ marginBottom: 22 }}>
             <div
               style={{
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 10,
                 marginBottom: 10,
               }}
             >
-              <div className="form-label">
-                តារាងតម្លៃតាមកម្រិតចំនួន (គិតជារៀល ៛) *
+              <div>
+                <div className="form-label">
+                  កម្រិតតម្លៃ និងប្រូម៉ូសិនថែមជូនតាមចំនួនសន្លឹក (លោតបង្ហាញស្វ័យប្រវត្តិពេលគណនា) *
+                </div>
+                <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+                  បញ្ចូលតម្លៃ (ជារៀល ៛) និង Description ប្រូម៉ូសិនសម្រាប់កម្រិតនីមួយៗ (100–300, 300–500, 500–1,000)
+                </div>
               </div>
               <button
                 type="button"
                 className="btn btn-outline btn-sm"
-                onClick={addTier}
+                onClick={addUnifiedRow}
               >
                 <Plus size={14} />
-                <span>បន្ថែមកម្រិតតម្លៃ</span>
+                <span>បន្ថែមកម្រិត</span>
               </button>
             </div>
 
-            <div style={{ display: 'grid', gap: 8 }}>
-              {tiers.map((tier, idx) => (
+            {formError && (
+              <div
+                style={{
+                  fontSize: 13,
+                  fontWeight: 600,
+                  color: '#9e2a2b',
+                  background: '#fde8e8',
+                  border: '1px solid rgba(158, 42, 43, 0.3)',
+                  padding: '9px 13px',
+                  borderRadius: 10,
+                  marginBottom: 10,
+                }}
+              >
+                {formError}
+              </div>
+            )}
+
+            <div style={{ display: 'grid', gap: 10 }}>
+              {unifiedRows.map((row, idx) => (
                 <div
-                  key={tier.id}
-                  className={`admin-tier-row ${isFlatPackage ? 'flat' : ''}`}
+                  key={row.id}
+                  className={`admin-unified-row ${isFlatPackage ? 'flat' : ''}`}
                 >
-                  <input
-                    type="text"
-                    className="form-input"
-                    placeholder="ឈ្មោះកម្រិត (ឧ. ១០០ – ២៩៩ សន្លឹក)"
-                    value={tier.label}
-                    onChange={(e) => updateTier(idx, { label: e.target.value })}
-                  />
-                  {!isFlatPackage && (
+                  {isFlatPackage ? (
+                    <div className="admin-unified-field">
+                      <span className="admin-field-mini-label">ឈ្មោះកញ្ចប់</span>
+                      <input
+                        type="text"
+                        className="form-input"
+                        placeholder="ឧ. កញ្ចប់ធៀបឌីជីថល HD"
+                        value={row.label}
+                        onChange={(e) =>
+                          updateUnifiedRow(idx, { label: e.target.value })
+                        }
+                      />
+                    </div>
+                  ) : (
                     <>
-                      <input
-                        type="number"
-                        className="form-input"
-                        placeholder="ចាប់ពី"
-                        value={tier.minQty}
-                        onChange={(e) =>
-                          updateTier(idx, {
-                            minQty: parseInt(e.target.value, 10) || 0,
-                          })
-                        }
-                        title="ចំនួនអប្បបរមា"
-                      />
-                      <input
-                        type="number"
-                        className="form-input"
-                        placeholder="ដល់ (ទទេ=∞)"
-                        value={tier.maxQty ?? ''}
-                        onChange={(e) =>
-                          updateTier(idx, {
-                            maxQty:
-                              e.target.value === ''
-                                ? null
-                                : parseInt(e.target.value, 10) || null,
-                          })
-                        }
-                        title="ចំនួនអតិបរមា"
-                      />
+                      <div className="admin-unified-field">
+                        <span className="admin-field-mini-label">
+                          យកចាប់ពី (សន្លឹក)
+                        </span>
+                        <input
+                          type="number"
+                          min={1}
+                          className="form-input"
+                          placeholder="100"
+                          value={row.minQty || ''}
+                          onChange={(e) =>
+                            updateUnifiedRow(idx, {
+                              minQty: parseInt(e.target.value, 10) || 0,
+                            })
+                          }
+                        />
+                      </div>
+                      <div className="admin-unified-field">
+                        <span className="admin-field-mini-label">
+                          ដល់ (សន្លឹក)
+                        </span>
+                        <input
+                          type="number"
+                          min={1}
+                          className="form-input"
+                          placeholder="ទទេ = ឡើងទៅ"
+                          value={row.maxQty ?? ''}
+                          onChange={(e) =>
+                            updateUnifiedRow(idx, {
+                              maxQty:
+                                e.target.value === ''
+                                  ? null
+                                  : parseInt(e.target.value, 10) || null,
+                            })
+                          }
+                        />
+                      </div>
                     </>
                   )}
-                  <input
-                    type="number"
-                    step="50"
-                    min="0"
-                    className="form-input"
-                    placeholder="តម្លៃ (៛)"
-                    value={tier.unitPrice}
-                    onChange={(e) =>
-                      updateTier(idx, {
-                        unitPrice: parseInt(e.target.value, 10) || 0,
-                      })
-                    }
-                    title="តម្លៃជារៀល (៛)"
-                  />
+
+                  <div className="admin-unified-field">
+                    <span className="admin-field-mini-label">
+                      {isFlatPackage ? 'តម្លៃកញ្ចប់ (៛) *' : 'តម្លៃ / សន្លឹក (៛) *'}
+                    </span>
+                    <input
+                      type="number"
+                      step="50"
+                      min="0"
+                      className="form-input"
+                      placeholder="បញ្ចូលតម្លៃ (៛)"
+                      value={row.unitPrice}
+                      onChange={(e) =>
+                        updateUnifiedRow(idx, { unitPrice: e.target.value })
+                      }
+                    />
+                  </div>
+
+                  <div className="admin-unified-field">
+                    <span className="admin-field-mini-label">
+                      Description ប្រូម៉ូសិន (អ្វីខ្លះដែលថែមជូន)
+                    </span>
+                    <input
+                      type="text"
+                      className="form-input"
+                      placeholder="ឧ. ថែមធៀបឌីជីថល ឬបញ្ចុះតម្លៃ... (ទុកទទេបាន)"
+                      value={row.promoDetail}
+                      onChange={(e) =>
+                        updateUnifiedRow(idx, { promoDetail: e.target.value })
+                      }
+                    />
+                  </div>
+
                   <button
                     type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => removeTier(idx)}
-                    disabled={tiers.length <= 1}
+                    className="btn btn-ghost btn-sm admin-unified-del"
+                    onClick={() => removeUnifiedRow(idx)}
+                    disabled={unifiedRows.length <= 1}
                     title="លុបកម្រិតនេះ"
-                  >
-                    <Trash2 size={15} color="#9e2a2b" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Promo Milestones Editor */}
-          <div style={{ marginBottom: 20 }}>
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: 10,
-              }}
-            >
-              <div className="form-label">
-                កម្រិតប្រូម៉ូសិនថែមជូនតាមចំនួនសន្លឹក (លោតបង្ហាញស្វ័យប្រវត្តិពេលគណនា)
-              </div>
-              <button
-                type="button"
-                className="btn btn-outline btn-sm"
-                onClick={addPromo}
-              >
-                <Plus size={14} />
-                <span>បន្ថែមប្រូម៉ូសិន</span>
-              </button>
-            </div>
-
-            <div style={{ display: 'grid', gap: 8 }}>
-              {promoRules.map((rule, idx) => (
-                <div key={rule.id} className="admin-promo-row">
-                  <input
-                    type="number"
-                    min={1}
-                    className="form-input"
-                    placeholder="ចាប់ពី (សន្លឹក)"
-                    value={rule.minQty}
-                    onChange={(e) =>
-                      updatePromo(idx, {
-                        minQty: parseInt(e.target.value, 10) || 1,
-                      })
-                    }
-                    title="ចំនួនធៀបអប្បបរមាដើម្បីបានប្រូម៉ូសិន"
-                  />
-                  <input
-                    type="text"
-                    className="form-input"
-                    placeholder="ចំណងជើង (ឧ. យកចាប់ពី ៣០០ សន្លឹក)"
-                    value={rule.title}
-                    onChange={(e) =>
-                      updatePromo(idx, { title: e.target.value })
-                    }
-                  />
-                  <input
-                    type="text"
-                    className="form-input"
-                    placeholder="អ្វីដែលថែមជូន ឬបញ្ចុះតម្លៃ..."
-                    value={rule.detail}
-                    onChange={(e) =>
-                      updatePromo(idx, { detail: e.target.value })
-                    }
-                  />
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => removePromo(idx)}
-                    title="លុបប្រូម៉ូសិននេះ"
                   >
                     <Trash2 size={15} color="#9e2a2b" />
                   </button>

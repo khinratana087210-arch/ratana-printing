@@ -2,7 +2,11 @@ import React from 'react';
 import { Eye } from 'lucide-react';
 import { EVENT_TYPES, PRICE_RANGES } from '../data/initialData';
 import { WeddingCard } from '../types/wedding';
-import { formatRiel, resolveAssetUrl } from '../utils/storage';
+import {
+  formatRiel,
+  getActivePriceTier,
+  resolveAssetUrl,
+} from '../utils/storage';
 import { KhmerDivider } from './KhmerOrnament';
 
 interface PricingGuideSectionProps {
@@ -17,9 +21,7 @@ export const PricingGuideSection: React.FC<PricingGuideSectionProps> = ({
   const printedCards = cards.filter((c) => c.available && !c.isFlatPackage);
 
   const findPriceAt = (card: WeddingCard, qty: number): string => {
-    const tier = card.pricingTiers.find(
-      (t) => qty >= t.minQty && (t.maxQty === null || qty <= t.maxQty)
-    );
+    const tier = getActivePriceTier(card, qty);
     return tier ? formatRiel(tier.unitPrice) : '—';
   };
 
@@ -53,10 +55,9 @@ export const PricingGuideSection: React.FC<PricingGuideSectionProps> = ({
                 <tr>
                   <th>ម៉ូដធៀបការ</th>
                   <th>ប្រភេទតម្លៃ</th>
-                  <th>១០០ – ២៩៩ សន្លឹក</th>
-                  <th>៣០០ – ៤៩៩ សន្លឹក</th>
-                  <th>៥០០ – ៩៩៩ សន្លឹក</th>
-                  <th>១,០០០+ សន្លឹក</th>
+                  <th>100 – 300 សន្លឹក</th>
+                  <th>300 – 500 សន្លឹក</th>
+                  <th>500 – 1,000 សន្លឹក</th>
                   <th>លម្អិត</th>
                 </tr>
               </thead>
@@ -99,15 +100,14 @@ export const PricingGuideSection: React.FC<PricingGuideSectionProps> = ({
                       </span>
                     </td>
                     <td>{findPriceAt(card, Math.max(100, card.minOrderQty))}</td>
-                    <td>{findPriceAt(card, 300)}</td>
                     <td>
                       <strong style={{ color: 'var(--burgundy-700)' }}>
-                        {findPriceAt(card, 500)}
+                        {findPriceAt(card, 300)}
                       </strong>
                     </td>
                     <td>
                       <strong style={{ color: 'var(--emerald-700)' }}>
-                        {findPriceAt(card, 1000)}
+                        {findPriceAt(card, 500)}
                       </strong>
                     </td>
                     <td>
