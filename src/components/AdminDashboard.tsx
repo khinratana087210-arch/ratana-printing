@@ -1206,6 +1206,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {isAddingCard && (
         <AdminCardEditorModal
           initialCard={editingCard}
+          existingCards={cards}
           onClose={() => {
             setIsAddingCard(false);
             setEditingCard(null);

@@ -25,6 +25,7 @@ import { resolveAssetUrl } from '../utils/storage';
 
 interface AdminCardEditorModalProps {
   initialCard: WeddingCard | null;
+  existingCards?: WeddingCard[];
   onClose: () => void;
   onSave: (card: WeddingCard) => void;
 }
@@ -36,6 +37,90 @@ interface UnifiedTierPromoRow {
   label: string;
   unitPrice: string;
   promoDetail: string;
+}
+
+const LAST_PRICING_TEMPLATE_KEY = 'ratana_last_pricing_template_v1';
+
+interface SavedPricingTemplate {
+  eventType: Exclude<EventTypeId, 'all'>;
+  priceRange: Exclude<PriceRangeId, 'all'>;
+  isFlatPackage: boolean;
+  promotionDescription: string;
+  rows: UnifiedTierPromoRow[];
+}
+
+interface StoredTemplateMap {
+  latest?: SavedPricingTemplate;
+  byBucket?: Record<string, SavedPricingTemplate>;
+}
+
+function getTemplateBucketKey(
+  eventType: Exclude<EventTypeId, 'all'>,
+  priceRange: Exclude<PriceRangeId, 'all'>
+): string {
+  return eventType === 'wedding' ? `wedding:${priceRange}` : eventType;
+}
+
+function readStoredTemplates(): StoredTemplateMap {
+  try {
+    const raw = localStorage.getItem(LAST_PRICING_TEMPLATE_KEY);
+    if (!raw) return {};
+    return JSON.parse(raw) as StoredTemplateMap;
+  } catch {
+    return {};
+  }
+}
+
+function saveStoredTemplate(template: SavedPricingTemplate): void {
+  try {
+    const existing = readStoredTemplates();
+    const bucketKey = getTemplateBucketKey(
+      template.eventType,
+      template.priceRange
+    );
+    const next: StoredTemplateMap = {
+      latest: template,
+      byBucket: {
+        ...(existing.byBucket || {}),
+        [bucketKey]: template,
+      },
+    };
+    localStorage.setItem(LAST_PRICING_TEMPLATE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function cloneRowsFresh(rows: UnifiedTierPromoRow[]): UnifiedTierPromoRow[] {
+  const stamp = Date.now();
+  return rows.map((r, i) => ({
+    ...r,
+    id: `tp-${stamp}-${i}`,
+  }));
+}
+
+function getCardRecencyScore(card: WeddingCard): number {
+  const match = /^card-(\d{10,})$/.exec(card.id);
+  if (match) return Number(match[1]);
+  const parsed = Date.parse(card.createdAt || '');
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function findMostRecentCard(
+  existingCards: WeddingCard[],
+  bucketKey?: string
+): WeddingCard | null {
+  const candidates = existingCards.filter((c) => {
+    if (!c.pricingTiers || c.pricingTiers.length === 0) return false;
+    if (!bucketKey) return true;
+    return getTemplateBucketKey(c.eventType, c.priceRange) === bucketKey;
+  });
+  if (candidates.length === 0) return null;
+
+  const sorted = [...candidates].sort(
+    (a, b) => getCardRecencyScore(b) - getCardRecencyScore(a)
+  );
+  return sorted[0];
 }
 
 function formatRangeLabel(minQty: number, maxQty: number | null): string {
@@ -120,10 +205,43 @@ function buildInitialUnifiedRows(
 
 export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
   initialCard,
+  existingCards = [],
   onClose,
   onSave,
 }) => {
   const isEditing = Boolean(initialCard);
+
+  // Resolve initial pricing/promo template for new cards from last saved settings or recent cloud card
+  const initialTemplate = useRef<{
+    template: SavedPricingTemplate | null;
+    fromPrevious: boolean;
+  }>({ template: null, fromPrevious: false });
+
+  if (!isEditing && !initialTemplate.current.template && !initialTemplate.current.fromPrevious) {
+    const stored = readStoredTemplates();
+    if (stored.latest && stored.latest.rows.length > 0) {
+      initialTemplate.current = {
+        template: stored.latest,
+        fromPrevious: true,
+      };
+    } else {
+      const recentCard = findMostRecentCard(existingCards);
+      if (recentCard) {
+        initialTemplate.current = {
+          template: {
+            eventType: recentCard.eventType,
+            priceRange: recentCard.priceRange,
+            isFlatPackage: Boolean(recentCard.isFlatPackage),
+            promotionDescription: recentCard.promotionDescription || '',
+            rows: buildInitialUnifiedRows(recentCard),
+          },
+          fromPrevious: true,
+        };
+      }
+    }
+  }
+
+  const prevTpl = initialTemplate.current.template;
 
   const [code, setCode] = useState(initialCard?.code || '');
   const [name, setName] = useState(initialCard?.name || initialCard?.code || '');
@@ -135,21 +253,29 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
     )
   );
   const [eventType, setEventType] = useState<Exclude<EventTypeId, 'all'>>(
-    initialCard?.eventType || 'wedding'
+    initialCard?.eventType || prevTpl?.eventType || 'wedding'
   );
   const [category, setCategory] = useState<Exclude<CategoryId, 'all'>>(
     initialCard?.category || 'khmer'
   );
   const [priceRange, setPriceRange] = useState<Exclude<PriceRangeId, 'all'>>(
-    initialCard?.priceRange || '800-1000'
+    initialCard?.priceRange || prevTpl?.priceRange || '800-1000'
   );
   const [tagline, setTagline] = useState(initialCard?.tagline || '');
   const [description, setDescription] = useState(initialCard?.description || '');
   const [promotionDescription, setPromotionDescription] = useState(
-    initialCard?.promotionDescription || ''
+    initialCard
+      ? initialCard.promotionDescription || ''
+      : prevTpl?.promotionDescription || ''
   );
-  const [unifiedRows, setUnifiedRows] = useState<UnifiedTierPromoRow[]>(() =>
-    buildInitialUnifiedRows(initialCard)
+  const [unifiedRows, setUnifiedRows] = useState<UnifiedTierPromoRow[]>(() => {
+    if (initialCard) return buildInitialUnifiedRows(initialCard);
+    if (prevTpl && prevTpl.rows.length > 0) return cloneRowsFresh(prevTpl.rows);
+    return DEFAULT_UNIFIED_ROWS.map((r) => ({ ...r }));
+  });
+  const [rowsEditedManually, setRowsEditedManually] = useState(isEditing);
+  const [autoFilledNotice, setAutoFilledNotice] = useState(
+    !isEditing && initialTemplate.current.fromPrevious
   );
   const [formError, setFormError] = useState('');
   const [images, setImages] = useState<string[]>(
@@ -169,7 +295,9 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
   );
   const [minOrderQty, setMinOrderQty] = useState(initialCard?.minOrderQty || 100);
   const [isFlatPackage, setIsFlatPackage] = useState(
-    Boolean(initialCard?.isFlatPackage)
+    initialCard
+      ? Boolean(initialCard.isFlatPackage)
+      : Boolean(prevTpl?.isFlatPackage)
   );
   const [featured, setFeatured] = useState(Boolean(initialCard?.featured));
   const [available, setAvailable] = useState(
@@ -334,11 +462,36 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
     });
   };
 
+  const applyBucketTemplateIfUntouched = (
+    nextEventType: Exclude<EventTypeId, 'all'>,
+    nextPriceRange: Exclude<PriceRangeId, 'all'>
+  ) => {
+    if (isEditing || rowsEditedManually) return;
+    const bucketKey = getTemplateBucketKey(nextEventType, nextPriceRange);
+    const stored = readStoredTemplates();
+    const bucketTpl = stored.byBucket?.[bucketKey];
+    if (bucketTpl && bucketTpl.rows.length > 0) {
+      setUnifiedRows(cloneRowsFresh(bucketTpl.rows));
+      setPromotionDescription(bucketTpl.promotionDescription || '');
+      setIsFlatPackage(Boolean(bucketTpl.isFlatPackage));
+      setAutoFilledNotice(true);
+      return;
+    }
+    const matchingCard = findMostRecentCard(existingCards, bucketKey);
+    if (matchingCard) {
+      setUnifiedRows(cloneRowsFresh(buildInitialUnifiedRows(matchingCard)));
+      setPromotionDescription(matchingCard.promotionDescription || '');
+      setIsFlatPackage(Boolean(matchingCard.isFlatPackage));
+      setAutoFilledNotice(true);
+    }
+  };
+
   const updateUnifiedRow = (
     idx: number,
     patch: Partial<UnifiedTierPromoRow>
   ) => {
     setFormError('');
+    setRowsEditedManually(true);
     setUnifiedRows((prev) =>
       prev.map((row, i) => {
         if (i !== idx) return row;
@@ -355,6 +508,7 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
   };
 
   const addUnifiedRow = () => {
+    setRowsEditedManually(true);
     setUnifiedRows((prev) => {
       const last = prev[prev.length - 1];
       const nextMin = isFlatPackage
@@ -380,6 +534,7 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
 
   const removeUnifiedRow = (idx: number) => {
     if (unifiedRows.length <= 1) return;
+    setRowsEditedManually(true);
     setUnifiedRows((prev) => prev.filter((_, i) => i !== idx));
   };
 
@@ -466,6 +621,21 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
       createdAt:
         initialCard?.createdAt || new Date().toISOString().slice(0, 10),
     };
+
+    // Remember this card's pricing & promo descriptions for the next card upload
+    const rowsToRemember = unifiedRows.filter(
+      (r) =>
+        (parseInt(r.unitPrice, 10) || 0) > 0 || r.promoDetail.trim().length > 0
+    );
+    if (rowsToRemember.length > 0) {
+      saveStoredTemplate({
+        eventType,
+        priceRange: isFlatPackage ? 'digital' : priceRange,
+        isFlatPackage,
+        promotionDescription: promotionDescription.trim(),
+        rows: rowsToRemember,
+      });
+    }
 
     onSave(card);
   };
@@ -712,9 +882,11 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
               <select
                 className="form-select"
                 value={eventType}
-                onChange={(e) =>
-                  setEventType(e.target.value as Exclude<EventTypeId, 'all'>)
-                }
+                onChange={(e) => {
+                  const nextEv = e.target.value as Exclude<EventTypeId, 'all'>;
+                  setEventType(nextEv);
+                  applyBucketTemplateIfUntouched(nextEv, priceRange);
+                }}
               >
                 {EVENT_TYPES.filter((e) => e.id !== 'all').map((ev) => (
                   <option key={ev.id} value={ev.id}>
@@ -731,9 +903,14 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
                   <select
                     className="form-select"
                     value={priceRange}
-                    onChange={(e) =>
-                      setPriceRange(e.target.value as Exclude<PriceRangeId, 'all'>)
-                    }
+                    onChange={(e) => {
+                      const nextRange = e.target.value as Exclude<
+                        PriceRangeId,
+                        'all'
+                      >;
+                      setPriceRange(nextRange);
+                      applyBucketTemplateIfUntouched(eventType, nextRange);
+                    }}
                   >
                     {PRICE_RANGES.filter((r) => r.id !== 'all').map((r) => (
                       <option key={r.id} value={r.id}>
@@ -908,17 +1085,38 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
                   កម្រិតតម្លៃ និងប្រូម៉ូសិនថែមជូនតាមចំនួនសន្លឹក (លោតបង្ហាញស្វ័យប្រវត្តិពេលគណនា) *
                 </div>
                 <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
-                  បញ្ចូលតម្លៃ (ជារៀល ៛) និង Description ប្រូម៉ូសិនសម្រាប់កម្រិតនីមួយៗ (100–300, 300–500, 500–1,000)
+                  {autoFilledNotice ? (
+                    <span style={{ color: '#176038', fontWeight: 600 }}>
+                      ✓ ទាញយកតម្លៃ និង Description តាមម៉ូដដែលបានដាក់មុនដោយស្វ័យប្រវត្តិ (អាចកែបានតាមចិត្ត)
+                    </span>
+                  ) : (
+                    'បញ្ចូលតម្លៃ (ជារៀល ៛) និង Description ប្រូម៉ូសិនសម្រាប់កម្រិតនីមួយៗ (100–300, 300–500, 500–1,000)'
+                  )}
                 </div>
               </div>
-              <button
-                type="button"
-                className="btn btn-outline btn-sm"
-                onClick={addUnifiedRow}
-              >
-                <Plus size={14} />
-                <span>បន្ថែមកម្រិត</span>
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                {!isEditing && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => {
+                      setUnifiedRows(DEFAULT_UNIFIED_ROWS.map((r) => ({ ...r })));
+                      setAutoFilledNotice(false);
+                      setRowsEditedManually(true);
+                    }}
+                  >
+                    <span>សម្អាតតម្លៃ</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={addUnifiedRow}
+                >
+                  <Plus size={14} />
+                  <span>បន្ថែមកម្រិត</span>
+                </button>
+              </div>
             </div>
 
             {formError && (
