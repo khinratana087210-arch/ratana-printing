@@ -120,6 +120,8 @@ export const INITIAL_SHOP_SETTINGS: ShopSettings = {
   facebookPage: 'https://facebook.com',
   address: 'ផ្ទះលេខ ១៦៨ មហាវិថីព្រះនរោត្តម រាជធានីភ្នំពេញ',
   mapUrl: '',
+  logoUrl: '',
+  heroImageUrl: '',
   workingHours: 'ចន្ទ – អាទិត្យ ៖ ០៨:០០ ព្រឹក – ០៧:០០ ល្ងាច',
   exchangeRate: 4000,
 };

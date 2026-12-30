@@ -125,6 +125,8 @@ export interface ShopSettings {
   facebookPage: string;
   address: string;
   mapUrl: string;
+  logoUrl?: string;
+  heroImageUrl?: string;
   workingHours: string;
   exchangeRate: number;
 }

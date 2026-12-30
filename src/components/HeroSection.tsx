@@ -1,16 +1,18 @@
 import React from 'react';
 import { Award, Calculator, Gift, Palette, Sparkles, Tag, Truck } from 'lucide-react';
-import { EventTypeId, PriceRangeId } from '../types/wedding';
+import { EventTypeId, PriceRangeId, ShopSettings } from '../types/wedding';
 import { resolveAssetUrl } from '../utils/storage';
 import { KhmerCornerKbach } from './KhmerOrnament';
 
 interface HeroSectionProps {
+  settings: ShopSettings;
   totalCardsCount: number;
   onExploreRange: (range: PriceRangeId) => void;
   onExploreEventType: (eventType: EventTypeId) => void;
 }
 
 export const HeroSection: React.FC<HeroSectionProps> = ({
+  settings,
   totalCardsCount,
   onExploreRange,
   onExploreEventType,
@@ -20,8 +22,10 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
       <div className="container">
         <div className="hero-frame">
           <img
-            src={resolveAssetUrl('/images/hero-flatlay.jpg')}
-            alt="ធៀបការ ធៀបបុណ្យ ឡើងគេហដ្ឋានថ្មី និងខួបកំណើតប្រណិត"
+            src={resolveAssetUrl(
+              settings.heroImageUrl || '/images/hero-flatlay.jpg'
+            )}
+            alt={settings.shopName}
             className="hero-bg-img"
           />
           <div className="hero-overlay" />
@@ -33,7 +37,9 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           <div className="hero-content">
             <div className="hero-eyebrow">
               <Sparkles size={15} />
-              <span>រតនា បោះពុម្ព • គុណភាព ប្រណិតភាព និងភាពថ្លៃថ្នូរ</span>
+              <span>
+                {settings.shopName} • គុណភាព ប្រណិតភាព និងភាពថ្លៃថ្នូរ
+              </span>
             </div>
 
             <h1 className="hero-title font-moul">

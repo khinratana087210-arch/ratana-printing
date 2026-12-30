@@ -32,7 +32,9 @@ export const Footer: React.FC<FooterProps> = ({ settings }) => {
               }}
             >
               <img
-                src={resolveAssetUrl('/images/logo-ratana.png')}
+                src={resolveAssetUrl(
+                  settings.logoUrl || '/images/logo-ratana.png'
+                )}
                 alt={settings.shopName}
                 className="footer-logo-img"
                 width={68}

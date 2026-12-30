@@ -41,7 +41,9 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div className="container navbar-inner">
           <a href="#top" className="brand">
             <img
-              src={resolveAssetUrl('/images/logo-ratana.png')}
+              src={resolveAssetUrl(
+                settings.logoUrl || '/images/logo-ratana.png'
+              )}
               alt={settings.shopName}
               className="brand-logo-img"
               width={54}

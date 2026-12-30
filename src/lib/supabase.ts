@@ -57,6 +57,8 @@ interface SettingsRow {
   facebook_page: string;
   address: string;
   map_url?: string;
+  logo_url?: string;
+  hero_image_url?: string;
   working_hours: string;
   exchange_rate: number;
 }
@@ -160,6 +162,8 @@ function rowToSettings(row: SettingsRow): ShopSettings {
     facebookPage: row.facebook_page || '',
     address: row.address,
     mapUrl: row.map_url || '',
+    logoUrl: row.logo_url || '',
+    heroImageUrl: row.hero_image_url || '',
     workingHours: row.working_hours,
     exchangeRate: row.exchange_rate || 4000,
   };
@@ -271,6 +275,8 @@ export async function updateCloudSettings(
         facebook_page: settings.facebookPage,
         address: settings.address,
         map_url: settings.mapUrl || '',
+        logo_url: settings.logoUrl || '',
+        hero_image_url: settings.heroImageUrl || '',
         working_hours: settings.workingHours,
         exchange_rate: settings.exchangeRate,
         updated_at: new Date().toISOString(),
@@ -354,6 +360,43 @@ export async function uploadCardPhotoToCloud(file: File): Promise<string> {
     .from('card-images')
     .upload(fileName, blob, {
       contentType: 'image/jpeg',
+      cacheControl: '31536000',
+      upsert: true,
+    });
+
+  if (uploadError) throw uploadError;
+
+  const { data } = supabase.storage.from('card-images').getPublicUrl(fileName);
+  return data.publicUrl;
+}
+
+export async function uploadShopAssetToCloud(
+  file: File,
+  kind: 'logo' | 'hero'
+): Promise<string> {
+  let blob: Blob = file;
+  let contentType = file.type || 'image/jpeg';
+  let ext = 'jpg';
+
+  if (kind === 'logo' && /png|webp/i.test(file.type || file.name)) {
+    // Keep PNG/WebP transparency intact for logos
+    ext = /webp/i.test(file.type || file.name) ? 'webp' : 'png';
+    contentType = ext === 'webp' ? 'image/webp' : 'image/png';
+  } else {
+    const maxW = kind === 'logo' ? 600 : 1800;
+    const quality = kind === 'logo' ? 0.9 : 0.88;
+    const compressedDataUrl = await compressImageFile(file, maxW, quality);
+    const res = await fetch(compressedDataUrl);
+    blob = await res.blob();
+    contentType = 'image/jpeg';
+    ext = 'jpg';
+  }
+
+  const fileName = `shop-${kind}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
+  const { error: uploadError } = await supabase.storage
+    .from('card-images')
+    .upload(fileName, blob, {
+      contentType,
       cacheControl: '31536000',
       upsert: true,
     });

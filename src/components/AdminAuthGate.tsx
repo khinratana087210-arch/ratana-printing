@@ -9,12 +9,14 @@ import { resolveAssetUrl } from '../utils/storage';
 
 interface AdminAuthGateProps {
   shopName: string;
+  logoUrl?: string;
   onBackToStore: () => void;
   onAuthenticated: (email: string) => void;
 }
 
 export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
   shopName,
+  logoUrl,
   onBackToStore,
   onAuthenticated,
 }) => {
@@ -167,7 +169,7 @@ export const AdminAuthGate: React.FC<AdminAuthGateProps> = ({
       >
         <div style={{ textAlign: 'center', marginBottom: 20 }}>
           <img
-            src={resolveAssetUrl('/images/logo-ratana.png')}
+            src={resolveAssetUrl(logoUrl || '/images/logo-ratana.png')}
             alt={shopName}
             className="footer-logo-img"
             width={72}

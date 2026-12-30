@@ -37,6 +37,7 @@ import {
 } from './types/wedding';
 import {
   loadFromStorage,
+  resolveAssetUrl,
   saveToStorage,
   STORAGE_KEYS,
 } from './utils/storage';
@@ -116,6 +117,22 @@ export function App() {
   useEffect(() => {
     saveToStorage(STORAGE_KEYS.FAVORITES, favorites);
   }, [favorites]);
+
+  // Keep browser tab title & favicon synced with shop settings
+  useEffect(() => {
+    if (settings.shopName) {
+      document.title = settings.shopSubtitle
+        ? `${settings.shopName} — ${settings.shopSubtitle}`
+        : settings.shopName;
+    }
+    const logoHref = resolveAssetUrl(
+      settings.logoUrl || '/images/logo-ratana.png'
+    );
+    const iconLink = document.querySelector<HTMLLinkElement>("link[rel~='icon']");
+    if (iconLink && logoHref) {
+      iconLink.href = logoHref;
+    }
+  }, [settings.shopName, settings.shopSubtitle, settings.logoUrl]);
 
   const handleToggleFavorite = (cardId: string) => {
     setFavorites((prev) => {
@@ -347,6 +364,7 @@ export function App() {
         <>
           <AdminAuthGate
             shopName={settings.shopName}
+            logoUrl={settings.logoUrl}
             onBackToStore={handleExitAdminToStore}
             onAuthenticated={(email) => setAdminEmail(email)}
           />
@@ -399,6 +417,7 @@ export function App() {
 
       <main>
         <HeroSection
+          settings={settings}
           totalCardsCount={availableCards.length}
           onExploreRange={handleExploreRange}
           onExploreEventType={handleExploreEventType}

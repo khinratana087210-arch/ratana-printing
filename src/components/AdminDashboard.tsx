@@ -8,6 +8,7 @@ import {
   Edit3,
   Eye,
   EyeOff,
+  ImagePlus,
   LayoutGrid,
   LogOut,
   Plus,
@@ -39,6 +40,7 @@ import {
   getLowestUnitPrice,
   resolveAssetUrl,
 } from '../utils/storage';
+import { uploadShopAssetToCloud } from '../lib/supabase';
 import { AdminCardEditorModal } from './AdminCardEditorModal';
 
 interface AdminDashboardProps {
@@ -90,6 +92,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   >('all');
   const [settingsForm, setSettingsForm] = useState<ShopSettings>(settings);
   const [savedNotice, setSavedNotice] = useState('');
+  const [uploadingAsset, setUploadingAsset] = useState<'logo' | 'hero' | null>(
+    null
+  );
+  const [assetError, setAssetError] = useState('');
+  const [draggingAsset, setDraggingAsset] = useState<'logo' | 'hero' | null>(
+    null
+  );
   const [selectedCardIds, setSelectedCardIds] = useState<string[]>([]);
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
   const selectAllCheckboxRef = useRef<HTMLInputElement | null>(null);
@@ -224,6 +233,50 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setTimeout(() => setSavedNotice(''), 2500);
   };
 
+  const handleUploadShopAsset = async (file: File, kind: 'logo' | 'hero') => {
+    if (!file.type.startsWith('image/')) {
+      setAssetError('សូមជ្រើស ឬទម្លាក់តែឯកសាររូបភាព (JPG, PNG, WEBP) ប៉ុណ្ណោះ។');
+      return;
+    }
+    setUploadingAsset(kind);
+    setAssetError('');
+    try {
+      const publicUrl = await uploadShopAssetToCloud(file, kind);
+      const nextSettings: ShopSettings =
+        kind === 'logo'
+          ? { ...settingsForm, logoUrl: publicUrl }
+          : { ...settingsForm, heroImageUrl: publicUrl };
+      setSettingsForm(nextSettings);
+      onUpdateSettings(nextSettings);
+      setSavedNotice(
+        kind === 'logo'
+          ? 'បានប្តូរ Logo ហាងថ្មីរួចរាល់!'
+          : 'បានប្តូររូបភាព Banner មុខទំព័រថ្មីរួចរាល់!'
+      );
+      setTimeout(() => setSavedNotice(''), 2800);
+    } catch (err) {
+      console.error(err);
+      setAssetError('មិនអាចផ្ទុករូបឡើង Cloud បានទេ សូមសាកម្តងទៀត។');
+    } finally {
+      setUploadingAsset(null);
+    }
+  };
+
+  const handleResetShopAsset = (kind: 'logo' | 'hero') => {
+    const nextSettings: ShopSettings =
+      kind === 'logo'
+        ? { ...settingsForm, logoUrl: '' }
+        : { ...settingsForm, heroImageUrl: '' };
+    setSettingsForm(nextSettings);
+    onUpdateSettings(nextSettings);
+    setSavedNotice(
+      kind === 'logo'
+        ? 'បានត្រឡប់ទៅ Logo ដើមវិញ'
+        : 'បានត្រឡប់ទៅរូបភាព Banner ដើមវិញ'
+    );
+    setTimeout(() => setSavedNotice(''), 2500);
+  };
+
   return (
     <div className="admin-shell">
       <header className="admin-topbar">
@@ -239,7 +292,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <img
-              src={resolveAssetUrl('/images/logo-ratana.png')}
+              src={resolveAssetUrl(
+                settings.logoUrl || '/images/logo-ratana.png'
+              )}
               alt={settings.shopName}
               className="brand-logo-img"
               width={50}
@@ -994,8 +1049,197 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               }}
             >
               <h3 style={{ marginTop: 0, marginBottom: 16 }}>
-                ព័ត៌មានហាង និងទំនាក់ទំនង
+                ព័ត៌មានហាង Logo និងរូបភាពមុខទំព័រ
               </h3>
+
+              {/* Logo & Hero Banner Uploader */}
+              <div className="branding-upload-grid">
+                {/* Logo Card */}
+                <div
+                  className={`branding-upload-card ${
+                    draggingAsset === 'logo' ? 'is-dragging' : ''
+                  }`}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDraggingAsset('logo');
+                  }}
+                  onDragLeave={() => setDraggingAsset(null)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDraggingAsset(null);
+                    const file = e.dataTransfer?.files?.[0];
+                    if (file) handleUploadShopAsset(file, 'logo');
+                  }}
+                >
+                  <div className="form-label" style={{ marginBottom: 8 }}>
+                    Logo វេបសាយ
+                  </div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 14,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <img
+                      src={resolveAssetUrl(
+                        settingsForm.logoUrl || '/images/logo-ratana.png'
+                      )}
+                      alt="Logo ហាង"
+                      className="brand-logo-img"
+                      width={74}
+                      height={74}
+                      style={{ width: 74, height: 74, flexShrink: 0 }}
+                    />
+                    <div style={{ flex: 1, minWidth: 160 }}>
+                      <div
+                        style={{
+                          fontSize: 12.5,
+                          color: 'var(--ink-muted)',
+                          marginBottom: 8,
+                        }}
+                      >
+                        ទាញរូប Logo មកទម្លាក់ ឬចុចប៊ូតុងខាងក្រោម (ស្អាតបំផុតរាងការ៉េ)
+                      </div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                        <label
+                          className="btn btn-gold btn-sm"
+                          style={{
+                            cursor:
+                              uploadingAsset === 'logo' ? 'wait' : 'pointer',
+                          }}
+                        >
+                          <ImagePlus size={15} />
+                          <span>
+                            {uploadingAsset === 'logo'
+                              ? 'កំពុងផ្ទុក...'
+                              : 'ប្តូរ Logo ថ្មី'}
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            disabled={uploadingAsset !== null}
+                            style={{ display: 'none' }}
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              if (f) handleUploadShopAsset(f, 'logo');
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+                        {settingsForm.logoUrl && (
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            onClick={() => handleResetShopAsset('logo')}
+                          >
+                            <RotateCcw size={14} />
+                            <span>Logo ដើម</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Hero Banner Card */}
+                <div
+                  className={`branding-upload-card ${
+                    draggingAsset === 'hero' ? 'is-dragging' : ''
+                  }`}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDraggingAsset('hero');
+                  }}
+                  onDragLeave={() => setDraggingAsset(null)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDraggingAsset(null);
+                    const file = e.dataTransfer?.files?.[0];
+                    if (file) handleUploadShopAsset(file, 'hero');
+                  }}
+                >
+                  <div className="form-label" style={{ marginBottom: 8 }}>
+                    រូបភាព Banner មុខទំព័រ (ផ្ទៃខាងក្រោយធំ)
+                  </div>
+                  <div className="branding-hero-preview">
+                    <img
+                      src={resolveAssetUrl(
+                        settingsForm.heroImageUrl || '/images/hero-flatlay.jpg'
+                      )}
+                      alt="រូបភាព Banner មុខទំព័រ"
+                    />
+                  </div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                      gap: 8,
+                      marginTop: 10,
+                    }}
+                  >
+                    <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                      ទាញរូបទម្លាក់ ឬចុចជ្រើសរូបថ្មី
+                    </span>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <label
+                        className="btn btn-gold btn-sm"
+                        style={{
+                          cursor:
+                            uploadingAsset === 'hero' ? 'wait' : 'pointer',
+                        }}
+                      >
+                        <ImagePlus size={15} />
+                        <span>
+                          {uploadingAsset === 'hero'
+                            ? 'កំពុងផ្ទុក...'
+                            : 'ប្តូររូប Banner'}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          disabled={uploadingAsset !== null}
+                          style={{ display: 'none' }}
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) handleUploadShopAsset(f, 'hero');
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                      {settingsForm.heroImageUrl && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => handleResetShopAsset('hero')}
+                        >
+                          <RotateCcw size={14} />
+                          <span>រូបដើម</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {assetError && (
+                <div
+                  style={{
+                    fontSize: 13,
+                    color: '#9e2a2b',
+                    background: '#fde8e8',
+                    padding: '9px 12px',
+                    borderRadius: 10,
+                    marginBottom: 14,
+                  }}
+                >
+                  {assetError}
+                </div>
+              )}
+
               <div className="form-grid">
                 <div className="form-group">
                   <label className="form-label">ឈ្មោះហាង</label>
