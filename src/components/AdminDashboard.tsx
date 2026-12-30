@@ -1,0 +1,1019 @@
+import React, { useMemo, useState } from 'react';
+import {
+  ArrowLeft,
+  Cloud,
+  Copy,
+  Download,
+  Edit3,
+  Eye,
+  EyeOff,
+  LayoutGrid,
+  LogOut,
+  Plus,
+  RotateCcw,
+  Send,
+  Settings,
+  ShoppingBag,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import {
+  CATEGORIES,
+  EVENT_TYPES,
+  ORDER_STATUS_META,
+  PRICE_RANGES,
+} from '../data/initialData';
+import {
+  CustomerOrder,
+  OrderStatus,
+  ShopSettings,
+  WeddingCard,
+} from '../types/wedding';
+import {
+  buildOrderTelegramMessage,
+  buildTelegramUrl,
+  formatApproxUSD,
+  formatRiel,
+  getLowestUnitPrice,
+  resolveAssetUrl,
+} from '../utils/storage';
+import { AdminCardEditorModal } from './AdminCardEditorModal';
+
+interface AdminDashboardProps {
+  cards: WeddingCard[];
+  orders: CustomerOrder[];
+  settings: ShopSettings;
+  adminEmail: string;
+  onBackToStore: () => void;
+  onLogout: () => void;
+  onSaveCard: (card: WeddingCard) => void;
+  onDeleteCard: (cardId: string) => void;
+  onToggleCardAvailability: (cardId: string) => void;
+  onUpdateOrderStatus: (orderId: string, status: OrderStatus) => void;
+  onDeleteOrder: (orderId: string) => void;
+  onUpdateSettings: (settings: ShopSettings) => void;
+  onImportBackup: (data: {
+    cards: WeddingCard[];
+    orders: CustomerOrder[];
+    settings: ShopSettings;
+  }) => void;
+  onResetDemo: () => void;
+}
+
+type AdminTab = 'cards' | 'orders' | 'settings';
+
+export const AdminDashboard: React.FC<AdminDashboardProps> = ({
+  cards,
+  orders,
+  settings,
+  adminEmail,
+  onBackToStore,
+  onLogout,
+  onSaveCard,
+  onDeleteCard,
+  onToggleCardAvailability,
+  onUpdateOrderStatus,
+  onDeleteOrder,
+  onUpdateSettings,
+  onImportBackup,
+  onResetDemo,
+}) => {
+  const [activeTab, setActiveTab] = useState<AdminTab>('cards');
+  const [editingCard, setEditingCard] = useState<WeddingCard | null>(null);
+  const [isAddingCard, setIsAddingCard] = useState(false);
+  const [orderStatusFilter, setOrderStatusFilter] = useState<
+    'all' | OrderStatus
+  >('all');
+  const [settingsForm, setSettingsForm] = useState<ShopSettings>(settings);
+  const [savedNotice, setSavedNotice] = useState('');
+
+  const stats = useMemo(() => {
+    const pendingCount = orders.filter((o) => o.status === 'pending').length;
+    const totalRevenue = orders
+      .filter((o) => o.status !== 'cancelled')
+      .reduce((sum, o) => sum + o.totalPrice, 0);
+    const activeCards = cards.filter((c) => c.available).length;
+    return { pendingCount, totalRevenue, activeCards };
+  }, [cards, orders]);
+
+  const filteredOrders = useMemo(() => {
+    if (orderStatusFilter === 'all') return orders;
+    return orders.filter((o) => o.status === orderStatusFilter);
+  }, [orders, orderStatusFilter]);
+
+  const handleDuplicateCard = (card: WeddingCard) => {
+    const copy: WeddingCard = {
+      ...card,
+      id: `card-${Date.now()}`,
+      code: `${card.code}-COPY`,
+      name: `${card.name} (ចម្លង)`,
+      createdAt: new Date().toISOString().slice(0, 10),
+    };
+    onSaveCard(copy);
+  };
+
+  const handleExportBackup = () => {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      cards,
+      orders,
+      settings,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `serey-mongkol-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result));
+        if (Array.isArray(parsed.cards) && parsed.settings) {
+          onImportBackup({
+            cards: parsed.cards,
+            orders: Array.isArray(parsed.orders) ? parsed.orders : [],
+            settings: parsed.settings,
+          });
+          setSettingsForm(parsed.settings);
+        }
+      } catch {
+        alert('ឯកសារ JSON មិនត្រឹមត្រូវទេ។');
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const handleSaveSettings = (e: React.FormEvent) => {
+    e.preventDefault();
+    onUpdateSettings(settingsForm);
+    setSavedNotice('បានរក្សាទុកព័ត៌មានហាងដោយជោគជ័យ!');
+    setTimeout(() => setSavedNotice(''), 2500);
+  };
+
+  return (
+    <div className="admin-shell">
+      <header className="admin-topbar">
+        <div
+          className="container"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 14,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <img
+              src={resolveAssetUrl('/images/logo-ratana.png')}
+              alt={settings.shopName}
+              className="brand-logo-img"
+              width={50}
+              height={50}
+            />
+            <div>
+              <div
+                className="font-moul"
+                style={{ fontSize: 18, color: '#f2e1bc' }}
+              >
+                ផ្ទាំងគ្រប់គ្រងហាង — {settings.shopName}
+              </div>
+              <div
+                style={{
+                  fontSize: 12.5,
+                  color: 'rgba(253,249,242,0.78)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <Cloud size={14} color="#7ce3a9" />
+                <span>
+                  ភ្ជាប់ Cloud រួចរាល់ ({adminEmail}) — រាល់ការ Upload រូប និងកែតម្លៃនឹងបង្ហាញដល់ភ្ញៀវភ្លាមៗ
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <button
+              type="button"
+              className="btn btn-gold btn-sm"
+              onClick={onBackToStore}
+            >
+              <ArrowLeft size={16} />
+              <span>មើលទំព័រហាង</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={onLogout}
+              style={{
+                background: 'rgba(255,255,255,0.1)',
+                color: '#fdf9f2',
+                borderColor: 'rgba(231, 201, 127, 0.4)',
+              }}
+            >
+              <LogOut size={15} />
+              <span>ចាកចេញ</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="container" style={{ paddingBottom: 64 }}>
+        <div className="admin-stats-grid">
+          <div className="admin-stat-card">
+            <div style={{ fontSize: 13, color: 'var(--ink-muted)' }}>
+              ម៉ូដធៀបការសរុប
+            </div>
+            <div
+              style={{
+                fontSize: 28,
+                fontWeight: 700,
+                color: 'var(--ink-primary)',
+              }}
+            >
+              {cards.length}
+            </div>
+            <div style={{ fontSize: 12.5, color: 'var(--emerald-700)' }}>
+              កំពុងបង្ហាញលើហាង៖ {stats.activeCards} ម៉ូដ
+            </div>
+          </div>
+
+          <div className="admin-stat-card">
+            <div style={{ fontSize: 13, color: 'var(--ink-muted)' }}>
+              ការកុម្ម៉ង់រង់ចាំបញ្ជាក់
+            </div>
+            <div style={{ fontSize: 28, fontWeight: 700, color: '#b45309' }}>
+              {stats.pendingCount}
+            </div>
+            <div style={{ fontSize: 12.5, color: 'var(--ink-secondary)' }}>
+              ត្រូវទាក់ទងអតិថិជនបញ្ជាក់
+            </div>
+          </div>
+
+          <div className="admin-stat-card">
+            <div style={{ fontSize: 13, color: 'var(--ink-muted)' }}>
+              ការកុម្ម៉ង់សរុបទាំងអស់
+            </div>
+            <div
+              style={{
+                fontSize: 28,
+                fontWeight: 700,
+                color: 'var(--ink-primary)',
+              }}
+            >
+              {orders.length}
+            </div>
+            <div style={{ fontSize: 12.5, color: 'var(--ink-secondary)' }}>
+              រក្សាទុកស្វ័យប្រវត្តិក្នុង Browser
+            </div>
+          </div>
+
+          <div className="admin-stat-card">
+            <div style={{ fontSize: 13, color: 'var(--ink-muted)' }}>
+              ចំណូលប៉ាន់ស្មានសរុប
+            </div>
+            <div
+              style={{
+                fontSize: 24,
+                fontWeight: 700,
+                color: 'var(--burgundy-700)',
+              }}
+            >
+              {formatRiel(stats.totalRevenue)}
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+              ប្រមាណ{' '}
+              {formatApproxUSD(stats.totalRevenue, settings.exchangeRate)}
+            </div>
+          </div>
+        </div>
+
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 12,
+            marginBottom: 20,
+          }}
+        >
+          <div className="admin-tabs" style={{ marginBottom: 0 }}>
+            <button
+              type="button"
+              className={`admin-tab ${activeTab === 'cards' ? 'active' : ''}`}
+              onClick={() => setActiveTab('cards')}
+            >
+              <LayoutGrid size={16} />
+              <span>ម៉ូដធៀបការ តម្លៃ &amp; ប្រូម៉ូសិន ({cards.length})</span>
+            </button>
+            <button
+              type="button"
+              className={`admin-tab ${activeTab === 'orders' ? 'active' : ''}`}
+              onClick={() => setActiveTab('orders')}
+            >
+              <ShoppingBag size={16} />
+              <span>ការកុម្ម៉ង់អតិថិជន ({orders.length})</span>
+            </button>
+            <button
+              type="button"
+              className={`admin-tab ${activeTab === 'settings' ? 'active' : ''}`}
+              onClick={() => setActiveTab('settings')}
+            >
+              <Settings size={16} />
+              <span>ព័ត៌មានហាង &amp; បម្រុងទិន្នន័យ</span>
+            </button>
+          </div>
+
+          {activeTab === 'cards' && (
+            <button
+              type="button"
+              className="btn btn-burgundy"
+              onClick={() => {
+                setEditingCard(null);
+                setIsAddingCard(true);
+              }}
+            >
+              <Plus size={17} />
+              <span>បន្ថែមម៉ូដធៀបការថ្មី</span>
+            </button>
+          )}
+        </div>
+
+        {/* TAB 1: CARDS */}
+        {activeTab === 'cards' && (
+          <div className="pricing-table-wrap">
+            <div className="pricing-table-scroll">
+              <table className="luxury-table">
+                <thead>
+                  <tr>
+                    <th>ម៉ូដធៀបការ</th>
+                    <th>ប្រភេទតម្លៃ</th>
+                    <th>តម្លៃចាប់ពី</th>
+                    <th>ប្រូម៉ូសិន</th>
+                    <th>ស្ថានភាព</th>
+                    <th>គ្រប់គ្រង</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {cards.map((card) => {
+                    const eventLabel =
+                      EVENT_TYPES.find((e) => e.id === card.eventType)?.label ||
+                      card.eventType;
+                    const catLabel =
+                      CATEGORIES.find((c) => c.id === card.category)?.label ||
+                      card.category;
+                    const rangeLabel =
+                      PRICE_RANGES.find((r) => r.id === card.priceRange)
+                        ?.shortLabel || card.priceRange;
+                    return (
+                      <tr key={card.id}>
+                        <td>
+                          <div className="table-card-cell">
+                            <img
+                              src={resolveAssetUrl(card.images[0])}
+                              alt={card.name}
+                              className="table-thumb"
+                            />
+                            <div>
+                              <div style={{ fontWeight: 700 }}>{card.name}</div>
+                              <div
+                                style={{
+                                  fontSize: 12,
+                                  color: 'var(--gold-600)',
+                                }}
+                              >
+                                {card.code} • {eventLabel} ({catLabel})
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td>
+                          <span
+                            className="status-pill"
+                            style={{
+                              background:
+                                card.eventType === 'wedding'
+                                  ? '#fdf3dc'
+                                  : '#f3eadb',
+                              color:
+                                card.eventType === 'wedding'
+                                  ? '#8f651d'
+                                  : '#5c1a23',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {card.eventType === 'wedding'
+                              ? rangeLabel
+                              : eventLabel}
+                          </span>
+                        </td>
+                        <td>
+                          <strong style={{ color: 'var(--burgundy-700)' }}>
+                            {formatRiel(getLowestUnitPrice(card))}
+                          </strong>
+                          <span
+                            style={{ fontSize: 12, color: 'var(--ink-muted)' }}
+                          >
+                            {card.isFlatPackage ? '/កញ្ចប់' : '/សន្លឹក'}
+                          </span>
+                        </td>
+                        <td style={{ fontSize: 12.5 }}>
+                          {card.promoRules?.length || 0} កម្រិត
+                        </td>
+                        <td>
+                          <span
+                            className="status-pill"
+                            style={{
+                              background: card.available
+                                ? '#e2f6ea'
+                                : '#f3e8e8',
+                              color: card.available ? '#1e6f43' : '#9e2a2b',
+                            }}
+                          >
+                            {card.available ? 'កំពុងបង្ហាញ' : 'បានលាក់'}
+                          </span>
+                        </td>
+                        <td>
+                          <div style={{ display: 'flex', gap: 6 }}>
+                            <button
+                              type="button"
+                              className="btn btn-outline btn-sm"
+                              onClick={() => {
+                                setEditingCard(card);
+                                setIsAddingCard(true);
+                              }}
+                              title="កែសម្រួលម៉ូដ តម្លៃ និងប្រូម៉ូសិន"
+                            >
+                              <Edit3 size={14} />
+                              <span>កែ</span>
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => onToggleCardAvailability(card.id)}
+                              title={
+                                card.available ? 'លាក់ម៉ូដនេះ' : 'បង្ហាញម៉ូដនេះ'
+                              }
+                            >
+                              {card.available ? (
+                                <EyeOff size={15} />
+                              ) : (
+                                <Eye size={15} />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => handleDuplicateCard(card)}
+                              title="ចម្លងម៉ូដនេះ"
+                            >
+                              <Copy size={15} />
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => {
+                                if (
+                                  window.confirm(
+                                    `តើអ្នកប្រាកដចង់លុបម៉ូដ "${card.name}" មែនទេ?`
+                                  )
+                                ) {
+                                  onDeleteCard(card.id);
+                                }
+                              }}
+                              title="លុបម៉ូដ"
+                            >
+                              <Trash2 size={15} color="#9e2a2b" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2: ORDERS */}
+        {activeTab === 'orders' && (
+          <div>
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: 8,
+                marginBottom: 16,
+              }}
+            >
+              {(
+                [
+                  'all',
+                  'pending',
+                  'confirmed',
+                  'printing',
+                  'completed',
+                  'cancelled',
+                ] as const
+              ).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  className={`qty-pill ${orderStatusFilter === st ? 'active' : ''}`}
+                  onClick={() => setOrderStatusFilter(st)}
+                >
+                  {st === 'all' ? 'ទាំងអស់' : ORDER_STATUS_META[st].label}
+                </button>
+              ))}
+            </div>
+
+            {filteredOrders.length === 0 ? (
+              <div
+                style={{
+                  background: 'var(--bg-paper)',
+                  border: '1px dashed var(--border-gold)',
+                  borderRadius: 18,
+                  padding: '44px 20px',
+                  textAlign: 'center',
+                  color: 'var(--ink-secondary)',
+                }}
+              >
+                មិនទាន់មានការកុម្ម៉ង់ក្នុងស្ថានភាពនេះទេ។
+              </div>
+            ) : (
+              <div style={{ display: 'grid', gap: 14 }}>
+                {filteredOrders.map((order) => {
+                  const meta = ORDER_STATUS_META[order.status];
+                  return (
+                    <div
+                      key={order.id}
+                      style={{
+                        background: 'var(--bg-paper)',
+                        border: '1px solid var(--border-gold)',
+                        borderRadius: 18,
+                        padding: 20,
+                        boxShadow: 'var(--shadow-sm)',
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          flexWrap: 'wrap',
+                          gap: 12,
+                          paddingBottom: 14,
+                          borderBottom: '1px solid var(--border-subtle)',
+                          marginBottom: 14,
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 10,
+                          }}
+                        >
+                          <span className="badge-code">{order.orderCode}</span>
+                          <span
+                            className="status-pill"
+                            style={{ background: meta.bg, color: meta.color }}
+                          >
+                            {meta.label}
+                          </span>
+                          <span
+                            style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}
+                          >
+                            {new Date(order.createdAt).toLocaleString('km-KH')}
+                          </span>
+                        </div>
+
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 8,
+                          }}
+                        >
+                          <select
+                            className="sort-select"
+                            value={order.status}
+                            onChange={(e) =>
+                              onUpdateOrderStatus(
+                                order.id,
+                                e.target.value as OrderStatus
+                              )
+                            }
+                            aria-label="ផ្លាស់ប្តូរស្ថានភាព"
+                          >
+                            {(
+                              Object.keys(ORDER_STATUS_META) as OrderStatus[]
+                            ).map((st) => (
+                              <option key={st} value={st}>
+                                {ORDER_STATUS_META[st].label}
+                              </option>
+                            ))}
+                          </select>
+                          <a
+                            href={buildTelegramUrl(
+                              settings.telegramUsername,
+                              buildOrderTelegramMessage(order, settings)
+                            )}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="btn btn-outline btn-sm"
+                            title="បើកសារ Telegram"
+                          >
+                            <Send size={14} />
+                          </a>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  'តើអ្នកចង់លុបកំណត់ត្រាកុម្ម៉ង់នេះមែនទេ?'
+                                )
+                              ) {
+                                onDeleteOrder(order.id);
+                              }
+                            }}
+                          >
+                            <Trash2 size={15} color="#9e2a2b" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns:
+                            'repeat(auto-fit, minmax(240px, 1fr))',
+                          gap: 16,
+                        }}
+                      >
+                        <div style={{ display: 'flex', gap: 12 }}>
+                          <img
+                            src={resolveAssetUrl(order.cardImage)}
+                            alt={order.cardName}
+                            style={{
+                              width: 78,
+                              height: 62,
+                              borderRadius: 10,
+                              objectFit: 'cover',
+                              border: '1px solid var(--border-gold)',
+                              flexShrink: 0,
+                            }}
+                          />
+                          <div>
+                            <div style={{ fontWeight: 700 }}>
+                              {order.cardName}
+                            </div>
+                            <div
+                              style={{
+                                fontSize: 13,
+                                color: 'var(--ink-secondary)',
+                              }}
+                            >
+                              កូដ៖ {order.cardCode} • ពណ៌៖ {order.selectedColor}
+                            </div>
+                            <div style={{ fontSize: 13, fontWeight: 600 }}>
+                              {order.isFlatPackage
+                                ? '១ កញ្ចប់'
+                                : `${order.quantity.toLocaleString()} សន្លឹក × ${formatRiel(order.unitPrice)}`}
+                            </div>
+                            {order.unlockedPromos?.length > 0 && (
+                              <div
+                                style={{
+                                  fontSize: 12,
+                                  color: '#176038',
+                                  marginTop: 2,
+                                }}
+                              >
+                                🎁 {order.unlockedPromos.join(' • ')}
+                              </div>
+                            )}
+                            {order.selectedAddons.length > 0 && (
+                              <div
+                                style={{
+                                  fontSize: 12.5,
+                                  color: 'var(--gold-600)',
+                                }}
+                              >
+                                បន្ថែម៖{' '}
+                                {order.selectedAddons
+                                  .map((a) => a.name)
+                                  .join(', ')}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        <div style={{ fontSize: 13.5 }}>
+                          <div>
+                            <strong>អតិថិជន៖</strong> {order.customerName} (
+                            {order.customerPhone})
+                          </div>
+                          {(order.groomName || order.brideName) && (
+                            <div>
+                              <strong>គូស្វាមីភរិយា៖</strong>{' '}
+                              {order.groomName || '—'} &amp;{' '}
+                              {order.brideName || '—'}
+                            </div>
+                          )}
+                          {order.hostName && (
+                            <div>
+                              <strong>ម្ចាស់កម្មវិធី៖</strong> {order.hostName}
+                            </div>
+                          )}
+                          {order.weddingDate && (
+                            <div>
+                              <strong>ថ្ងៃកម្មវិធី៖</strong> {order.weddingDate}
+                            </div>
+                          )}
+                          {order.deliveryAddress && (
+                            <div>
+                              <strong>ដឹកជញ្ជូន៖</strong>{' '}
+                              {order.deliveryAddress}
+                            </div>
+                          )}
+                          {order.notes && (
+                            <div style={{ color: 'var(--ink-secondary)' }}>
+                              <strong>កំណត់ចំណាំ៖</strong> {order.notes}
+                            </div>
+                          )}
+                        </div>
+
+                        <div style={{ textAlign: 'right' }}>
+                          <div
+                            style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}
+                          >
+                            តម្លៃសរុបប៉ាន់ស្មាន
+                          </div>
+                          <div
+                            style={{
+                              fontSize: 22,
+                              fontWeight: 700,
+                              color: 'var(--burgundy-700)',
+                            }}
+                          >
+                            {formatRiel(order.totalPrice)}
+                          </div>
+                          <div
+                            style={{
+                              fontSize: 12.5,
+                              color: 'var(--ink-secondary)',
+                            }}
+                          >
+                            ប្រមាណ{' '}
+                            {formatApproxUSD(
+                              order.totalPrice,
+                              settings.exchangeRate
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 3: SETTINGS */}
+        {activeTab === 'settings' && (
+          <div style={{ display: 'grid', gap: 20, maxWidth: 820 }}>
+            <form
+              onSubmit={handleSaveSettings}
+              style={{
+                background: 'var(--bg-paper)',
+                border: '1px solid var(--border-gold)',
+                borderRadius: 20,
+                padding: 24,
+              }}
+            >
+              <h3 style={{ marginTop: 0, marginBottom: 16 }}>
+                ព័ត៌មានហាង និងទំនាក់ទំនង
+              </h3>
+              <div className="form-grid">
+                <div className="form-group">
+                  <label className="form-label">ឈ្មោះហាង</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    value={settingsForm.shopName}
+                    onChange={(e) =>
+                      setSettingsForm({
+                        ...settingsForm,
+                        shopName: e.target.value,
+                      })
+                    }
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">ពាក្យស្លោក / ឈ្មោះបន្ទាប់</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    value={settingsForm.shopSubtitle}
+                    onChange={(e) =>
+                      setSettingsForm({
+                        ...settingsForm,
+                        shopSubtitle: e.target.value,
+                      })
+                    }
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">លេខទូរស័ព្ទហាង</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    value={settingsForm.phone}
+                    onChange={(e) =>
+                      setSettingsForm({
+                        ...settingsForm,
+                        phone: e.target.value,
+                      })
+                    }
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">
+                    Telegram Username (គ្មាន @)
+                  </label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    value={settingsForm.telegramUsername}
+                    onChange={(e) =>
+                      setSettingsForm({
+                        ...settingsForm,
+                        telegramUsername: e.target.value,
+                      })
+                    }
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">ម៉ោងធ្វើការ</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    value={settingsForm.workingHours}
+                    onChange={(e) =>
+                      setSettingsForm({
+                        ...settingsForm,
+                        workingHours: e.target.value,
+                      })
+                    }
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">
+                    អត្រាប្តូរប្រាក់ (រៀល / 1 USD)
+                  </label>
+                  <input
+                    type="number"
+                    className="form-input"
+                    value={settingsForm.exchangeRate}
+                    onChange={(e) =>
+                      setSettingsForm({
+                        ...settingsForm,
+                        exchangeRate: parseInt(e.target.value, 10) || 4000,
+                      })
+                    }
+                  />
+                </div>
+                <div className="form-group full">
+                  <label className="form-label">អាសយដ្ឋានហាង</label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    value={settingsForm.address}
+                    onChange={(e) =>
+                      setSettingsForm({
+                        ...settingsForm,
+                        address: e.target.value,
+                      })
+                    }
+                  />
+                </div>
+              </div>
+
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  marginTop: 18,
+                  gap: 12,
+                }}
+              >
+                <span style={{ color: 'var(--emerald-700)', fontWeight: 600 }}>
+                  {savedNotice}
+                </span>
+                <button type="submit" className="btn btn-gold">
+                  រក្សាទុកព័ត៌មានហាង
+                </button>
+              </div>
+            </form>
+
+            <div
+              style={{
+                background: 'var(--bg-paper)',
+                border: '1px solid var(--border-gold)',
+                borderRadius: 20,
+                padding: 24,
+              }}
+            >
+              <h3 style={{ marginTop: 0, marginBottom: 8 }}>
+                រក្សាទុក និងផ្ទុកទិន្នន័យបម្រុង
+              </h3>
+              <p
+                style={{
+                  marginTop: 0,
+                  marginBottom: 16,
+                  fontSize: 14,
+                  color: 'var(--ink-secondary)',
+                }}
+              >
+                ទិន្នន័យម៉ូដធៀបការ តម្លៃ ប្រូម៉ូសិន និងការកុម្ម៉ង់ទាំងអស់ត្រូវបានរក្សាទុកស្វ័យប្រវត្តិក្នុង
+                Browser នេះ។
+              </p>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={handleExportBackup}
+                >
+                  <Download size={16} />
+                  <span>ទាញយក Backup (.json)</span>
+                </button>
+                <label
+                  className="btn btn-outline"
+                  style={{ cursor: 'pointer' }}
+                >
+                  <Upload size={16} />
+                  <span>ផ្ទុក Backup ចូលវិញ</span>
+                  <input
+                    type="file"
+                    accept="application/json"
+                    onChange={handleImportFile}
+                    style={{ display: 'none' }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  style={{ color: '#9e2a2b' }}
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        'តើអ្នកប្រាកដចង់កំណត់ទិន្នន័យទាំងអស់ត្រឡប់ទៅគំរូដើមវិញមែនទេ?'
+                      )
+                    ) {
+                      onResetDemo();
+                    }
+                  }}
+                >
+                  <RotateCcw size={15} />
+                  <span>កំណត់ត្រឡប់ទៅទិន្នន័យគំរូដើម</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </main>
+
+      {isAddingCard && (
+        <AdminCardEditorModal
+          initialCard={editingCard}
+          onClose={() => {
+            setIsAddingCard(false);
+            setEditingCard(null);
+          }}
+          onSave={(card) => {
+            onSaveCard(card);
+            setIsAddingCard(false);
+            setEditingCard(null);
+          }}
+        />
+      )}
+    </div>
+  );
+};
