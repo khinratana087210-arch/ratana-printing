@@ -141,7 +141,7 @@ export const PricingGuideSection: React.FC<PricingGuideSectionProps> = ({
               <div className="step-number">១</div>
               <h3 className="step-title">ជ្រើសប្រភេទតម្លៃ &amp; ម៉ូដ</h3>
               <p className="step-desc">
-                ជ្រើសម៉ូដតាមតម្លៃ 800៛–1,000៛, 1,000៛–2,000៛ ឬ 2,000៛–4,000៛
+                ជ្រើសម៉ូដតាមតម្លៃ 600៛–1,000៛, 1,000៛–2,000៛ ឬ 2,000៛–4,000៛
                 រួចមើលប្រូម៉ូសិនថែមជូនតាមចំនួនសន្លឹក។
               </p>
             </div>

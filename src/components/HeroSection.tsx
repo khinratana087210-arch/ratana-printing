@@ -43,7 +43,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
 
             <p className="hero-desc">
               មានទទួលរចនា និងបោះពុម្ពធៀបការ ធៀបបុណ្យ ធៀបឡើងគេហដ្ឋានថ្មី និងធៀបខួបកំណើត
-              ប្រកបដោយក្បាច់រចនាថ្លៃថ្នូរ តម្លៃច្បាស់លាស់ 800៛–4,000៛ ព្រមទាំងប្រូម៉ូសិនថែមជូនពិសេសតាមចំនួនសន្លឹក។
+              ប្រកបដោយក្បាច់រចនាថ្លៃថ្នូរ តម្លៃច្បាស់លាស់ 600៛–4,000៛ ព្រមទាំងប្រូម៉ូសិនថែមជូនពិសេសតាមចំនួនសន្លឹក។
             </p>
 
             <div className="hero-cta">
@@ -78,7 +78,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                   className="btn btn-outline btn-sm"
                   onClick={() => onExploreRange('800-1000')}
                 >
-                  800៛ – 1,000៛
+                  600៛ – 1,000៛
                 </button>
                 <button
                   type="button"
@@ -103,7 +103,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 <div className="hero-stat-label">ធៀបការ បុណ្យ ផ្ទះថ្មី និងខួបកំណើត</div>
               </div>
               <div>
-                <div className="hero-stat-num">800៛ – 4,000៛</div>
+                <div className="hero-stat-num">600៛ – 4,000៛</div>
                 <div className="hero-stat-label">ច្រើនកម្រិតតម្លៃសមរម្យតាមជម្រើស</div>
               </div>
               <div>

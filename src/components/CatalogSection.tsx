@@ -145,7 +145,7 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
           <KhmerDivider />
           <p className="section-subtitle">
             ជ្រើសរើសប្រភេទធៀប (<strong>ធៀបការ, ធៀបបុណ្យ, ឡើងគេហដ្ឋានថ្មី, ខួបកំណើត</strong>)
-            និងកម្រិតតម្លៃ <strong>800៛–1,000៛</strong>,{' '}
+            និងកម្រិតតម្លៃ <strong>600៛–1,000៛</strong>,{' '}
             <strong>1,000៛–2,000៛</strong> ឬ <strong>2,000៛–4,000៛</strong>
           </p>
         </div>
