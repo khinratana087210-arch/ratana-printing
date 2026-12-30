@@ -138,7 +138,6 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
   const [priceRange, setPriceRange] = useState<Exclude<PriceRangeId, 'all'>>(
     initialCard?.priceRange || '800-1000'
   );
-  const [badge, setBadge] = useState(initialCard?.badge || '');
   const [tagline, setTagline] = useState(initialCard?.tagline || '');
   const [description, setDescription] = useState(initialCard?.description || '');
   const [promotionDescription, setPromotionDescription] = useState(
@@ -435,7 +434,7 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
       eventType,
       category,
       priceRange: isFlatPackage ? 'digital' : priceRange,
-      badge: badge.trim() || undefined,
+      badge: undefined,
       tagline: tagline.trim() || 'ម៉ូដធៀបការប្រណិត គុណភាពខ្ពស់',
       description:
         description.trim() ||
@@ -749,17 +748,6 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
               </>
             )}
 
-            <div className="form-group">
-              <label className="form-label">ស្លាកពិសេសលើរូបភាព</label>
-              <input
-                type="text"
-                className="form-input"
-                placeholder="ឧ. ពេញនិយម, ម៉ូដថ្មី, ប្រណិតពិសេស"
-                value={badge}
-                onChange={(e) => setBadge(e.target.value)}
-              />
-            </div>
-
             <div className="form-group full">
               <label className="form-label">ឈ្មោះម៉ូដធៀបការ *</label>
               <input
@@ -1043,75 +1031,117 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 8,
                 marginBottom: 10,
               }}
             >
-              <div className="form-label">ជម្រើសពណ៌របស់ធៀបការ</div>
-              <button
-                type="button"
-                className="btn btn-outline btn-sm"
-                onClick={() =>
-                  setColors((prev) => [
-                    ...prev,
-                    { name: 'ពណ៌ថ្មី', hex: '#C69749' },
-                  ])
-                }
-              >
-                <Plus size={14} />
-                <span>បន្ថែមពណ៌</span>
-              </button>
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-              {colors.map((col, idx) => (
-                <div
-                  key={idx}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    padding: '6px 10px',
-                    borderRadius: 12,
-                    border: '1px solid var(--border-subtle)',
-                    background: 'var(--bg-ivory)',
-                  }}
+              <div className="form-label">
+                ជម្រើសពណ៌របស់ធៀបការ (អាចថែម ឬលុបចេញអស់បាន)
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                {colors.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    style={{ color: '#9e2a2b' }}
+                    onClick={() => setColors([])}
+                  >
+                    <Trash2 size={14} />
+                    <span>លុបពណ៌ទាំងអស់</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() =>
+                    setColors((prev) => [
+                      ...prev,
+                      { name: 'ពណ៌ថ្មី', hex: '#C69749' },
+                    ])
+                  }
                 >
-                  <input
-                    type="color"
-                    value={col.hex}
-                    onChange={(e) => updateColor(idx, { hex: e.target.value })}
+                  <Plus size={14} />
+                  <span>បន្ថែមពណ៌</span>
+                </button>
+              </div>
+            </div>
+            {colors.length === 0 ? (
+              <div
+                style={{
+                  fontSize: 13,
+                  color: 'var(--ink-muted)',
+                  background: 'var(--bg-ivory)',
+                  border: '1px dashed var(--border-gold)',
+                  borderRadius: 12,
+                  padding: '10px 14px',
+                }}
+              >
+                មិនមានជម្រើសពណ៌ (ភ្ញៀវមើលពណ៌តាមរូបគំរូផ្ទាល់) — ចុច «+ បន្ថែមពណ៌» បើម៉ូដនេះមានច្រើនពណ៌។
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                {colors.map((col, idx) => (
+                  <div
+                    key={idx}
                     style={{
-                      width: 26,
-                      height: 26,
-                      border: 'none',
-                      background: 'transparent',
-                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      padding: '6px 10px',
+                      borderRadius: 12,
+                      border: '1px solid var(--border-subtle)',
+                      background: 'var(--bg-ivory)',
                     }}
-                  />
-                  <input
-                    type="text"
-                    className="form-input"
-                    style={{ width: 135, padding: '5px 8px' }}
-                    value={col.name}
-                    onChange={(e) => updateColor(idx, { name: e.target.value })}
-                  />
-                  {colors.length > 1 && (
+                  >
+                    <input
+                      type="color"
+                      value={col.hex}
+                      onChange={(e) =>
+                        updateColor(idx, { hex: e.target.value })
+                      }
+                      style={{
+                        width: 26,
+                        height: 26,
+                        border: 'none',
+                        background: 'transparent',
+                        cursor: 'pointer',
+                      }}
+                    />
+                    <input
+                      type="text"
+                      className="form-input"
+                      style={{ width: 135, padding: '5px 8px' }}
+                      placeholder="ឈ្មោះពណ៌..."
+                      value={col.name}
+                      onChange={(e) =>
+                        updateColor(idx, { name: e.target.value })
+                      }
+                    />
                     <button
                       type="button"
                       onClick={() =>
                         setColors((prev) => prev.filter((_, i) => i !== idx))
                       }
+                      title="លុបពណ៌នេះ"
+                      aria-label="លុបពណ៌នេះ"
                       style={{
                         border: 'none',
-                        background: 'transparent',
-                        padding: 2,
+                        background: 'rgba(158, 42, 43, 0.1)',
+                        borderRadius: '50%',
+                        width: 24,
+                        height: 24,
+                        display: 'grid',
+                        placeItems: 'center',
+                        cursor: 'pointer',
                       }}
                     >
                       <X size={14} color="#9e2a2b" />
                     </button>
-                  )}
-                </div>
-              ))}
-            </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>

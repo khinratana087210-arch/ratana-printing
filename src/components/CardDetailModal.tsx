@@ -119,7 +119,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
       `━━━━━━━━━━━━━━━━━━`,
       `• ប្រភេទ៖ ${eventTypeLabel}`,
       `• ម៉ូដធៀប៖ ${card.name} (${card.code})`,
-      `• ពណ៌ដែលជ្រើស៖ ${selectedColor}`,
+      card.colors.length > 0 ? `• ពណ៌ដែលជ្រើស៖ ${selectedColor}` : '',
       card.isFlatPackage
         ? `• កញ្ចប់៖ ${estimate.activeTier?.label || ''} (${formatRiel(estimate.unitPrice)})`
         : `• ចំនួន៖ ${estimate.quantity.toLocaleString()} សន្លឹក (${formatRiel(estimate.unitPrice)} / សន្លឹក)`,
