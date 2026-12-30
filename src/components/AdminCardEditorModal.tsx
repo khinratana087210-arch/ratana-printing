@@ -125,10 +125,15 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
 }) => {
   const isEditing = Boolean(initialCard);
 
-  const [code, setCode] = useState(
-    initialCard?.code || `SM-${Math.floor(500 + Math.random() * 400)}`
+  const [code, setCode] = useState(initialCard?.code || '');
+  const [name, setName] = useState(initialCard?.name || initialCard?.code || '');
+  const [nameEditedManually, setNameEditedManually] = useState(
+    Boolean(
+      initialCard &&
+        initialCard.name.trim() !== '' &&
+        initialCard.name.trim() !== initialCard.code.trim()
+    )
   );
-  const [name, setName] = useState(initialCard?.name || '');
   const [eventType, setEventType] = useState<Exclude<EventTypeId, 'all'>>(
     initialCard?.eventType || 'wedding'
   );
@@ -386,7 +391,9 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !code.trim()) return;
+    const finalCode = code.trim();
+    const finalName = name.trim() || finalCode;
+    if (!finalCode) return;
 
     const builtTiers: PriceTier[] = unifiedRows
       .map((row) => {
@@ -429,8 +436,8 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
 
     const card: WeddingCard = {
       id: initialCard?.id || `card-${Date.now()}`,
-      code: code.trim(),
-      name: name.trim(),
+      code: finalCode,
+      name: finalName,
       eventType,
       category,
       priceRange: isFlatPackage ? 'digital' : priceRange,
@@ -688,8 +695,15 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
                 type="text"
                 required
                 className="form-input"
+                placeholder="ឧ. 001, A-102, SM-510"
                 value={code}
-                onChange={(e) => setCode(e.target.value)}
+                onChange={(e) => {
+                  const nextCode = e.target.value;
+                  setCode(nextCode);
+                  if (!nameEditedManually) {
+                    setName(nextCode);
+                  }
+                }}
               />
             </div>
 
@@ -749,14 +763,21 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
             )}
 
             <div className="form-group full">
-              <label className="form-label">ឈ្មោះម៉ូដធៀបការ *</label>
+              <label className="form-label">
+                ឈ្មោះម៉ូដធៀបការ (ដូចលេខកូដម៉ូដដោយស្វ័យប្រវត្តិ — អាចកែបាន)
+              </label>
               <input
                 type="text"
-                required
                 className="form-input"
-                placeholder="ឧ. ធៀបការរាជវង្ស វេលវេតក្រហមផុសមាស"
+                placeholder="នឹងបំពេញដូចលេខកូដម៉ូដដោយស្វ័យប្រវត្តិ"
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => {
+                  const nextName = e.target.value;
+                  setName(nextName);
+                  setNameEditedManually(
+                    nextName.trim() !== '' && nextName !== code
+                  );
+                }}
               />
             </div>
 
