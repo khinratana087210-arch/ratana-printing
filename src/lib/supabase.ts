@@ -226,6 +226,15 @@ export async function deleteCloudCard(cardId: string): Promise<void> {
   if (error) throw error;
 }
 
+export async function deleteCloudCardsBulk(cardIds: string[]): Promise<void> {
+  if (cardIds.length === 0) return;
+  const { error } = await supabase
+    .from('invitation_cards')
+    .delete()
+    .in('id', cardIds);
+  if (error) throw error;
+}
+
 export async function toggleCloudCardAvailability(
   cardId: string,
   nextAvailable: boolean

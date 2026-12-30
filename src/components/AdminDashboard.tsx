@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  CheckSquare,
   Cloud,
   Copy,
   Download,
@@ -16,6 +17,7 @@ import {
   ShoppingBag,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import {
   CATEGORIES,
@@ -48,6 +50,7 @@ interface AdminDashboardProps {
   onLogout: () => void;
   onSaveCard: (card: WeddingCard) => void;
   onDeleteCard: (cardId: string) => void;
+  onDeleteCardsBulk: (cardIds: string[]) => Promise<boolean>;
   onToggleCardAvailability: (cardId: string) => void;
   onUpdateOrderStatus: (orderId: string, status: OrderStatus) => void;
   onDeleteOrder: (orderId: string) => void;
@@ -71,6 +74,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onLogout,
   onSaveCard,
   onDeleteCard,
+  onDeleteCardsBulk,
   onToggleCardAvailability,
   onUpdateOrderStatus,
   onDeleteOrder,
@@ -86,10 +90,67 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   >('all');
   const [settingsForm, setSettingsForm] = useState<ShopSettings>(settings);
   const [savedNotice, setSavedNotice] = useState('');
+  const [selectedCardIds, setSelectedCardIds] = useState<string[]>([]);
+  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+  const selectAllCheckboxRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setSettingsForm(settings);
   }, [settings]);
+
+  // Keep selectedCardIds clean if cards are removed externally
+  useEffect(() => {
+    const validIds = new Set(cards.map((c) => c.id));
+    setSelectedCardIds((prev) => {
+      const next = prev.filter((id) => validIds.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [cards]);
+
+  const allCardsSelected =
+    cards.length > 0 && selectedCardIds.length === cards.length;
+  const someCardsSelected =
+    selectedCardIds.length > 0 && selectedCardIds.length < cards.length;
+
+  useEffect(() => {
+    if (selectAllCheckboxRef.current) {
+      selectAllCheckboxRef.current.indeterminate = someCardsSelected;
+    }
+  }, [someCardsSelected]);
+
+  const handleToggleSelectCard = (cardId: string) => {
+    setSelectedCardIds((prev) =>
+      prev.includes(cardId)
+        ? prev.filter((id) => id !== cardId)
+        : [...prev, cardId]
+    );
+  };
+
+  const handleToggleSelectAllCards = () => {
+    if (allCardsSelected) {
+      setSelectedCardIds([]);
+    } else {
+      setSelectedCardIds(cards.map((c) => c.id));
+    }
+  };
+
+  const handleBulkDeleteCards = async () => {
+    if (selectedCardIds.length === 0 || isBulkDeleting) return;
+    const confirmed = window.confirm(
+      `តើអ្នកប្រាកដចង់លុបម៉ូដធៀបចំនួន ${selectedCardIds.length} ដែលបានធីកមែនទេ?\n(ការលុបនេះមិនអាចយកត្រឡប់វិញបានទេ)`
+    );
+    if (!confirmed) return;
+
+    setIsBulkDeleting(true);
+    try {
+      const ok = await onDeleteCardsBulk(selectedCardIds);
+      if (ok) {
+        setSelectedCardIds([]);
+      }
+    } finally {
+      setIsBulkDeleting(false);
+    }
+  };
 
   const stats = useMemo(() => {
     const pendingCount = orders.filter((o) => o.status === 'pending').length;
@@ -360,157 +421,278 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {/* TAB 1: CARDS */}
         {activeTab === 'cards' && (
           <div className="pricing-table-wrap">
-            <div className="pricing-table-scroll">
-              <table className="luxury-table">
-                <thead>
-                  <tr>
-                    <th>ម៉ូដធៀបការ</th>
-                    <th>ប្រភេទតម្លៃ</th>
-                    <th>តម្លៃចាប់ពី</th>
-                    <th>ប្រូម៉ូសិន</th>
-                    <th>ស្ថានភាព</th>
-                    <th>គ្រប់គ្រង</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {cards.map((card) => {
-                    const eventLabel =
-                      EVENT_TYPES.find((e) => e.id === card.eventType)?.label ||
-                      card.eventType;
-                    const catLabel =
-                      CATEGORIES.find((c) => c.id === card.category)?.label ||
-                      card.category;
-                    const rangeLabel =
-                      PRICE_RANGES.find((r) => r.id === card.priceRange)
-                        ?.shortLabel || card.priceRange;
-                    return (
-                      <tr key={card.id}>
-                        <td>
-                          <div className="table-card-cell">
-                            <img
-                              src={resolveAssetUrl(card.images[0])}
-                              alt={card.name}
-                              className="table-thumb"
+            {/* Bulk Selection Action Bar */}
+            {cards.length > 0 && (
+              <div
+                className={`admin-bulk-bar ${
+                  selectedCardIds.length > 0 ? 'has-selection' : ''
+                }`}
+              >
+                <div className="admin-bulk-info">
+                  <CheckSquare
+                    size={17}
+                    color={
+                      selectedCardIds.length > 0
+                        ? '#9e2a2b'
+                        : 'var(--gold-600)'
+                    }
+                  />
+                  {selectedCardIds.length > 0 ? (
+                    <span>
+                      បានធីកជ្រើស{' '}
+                      <strong style={{ color: '#9e2a2b' }}>
+                        {selectedCardIds.length}
+                      </strong>{' '}
+                      / {cards.length} ម៉ូដ
+                    </span>
+                  ) : (
+                    <span>
+                      ធីកប្រអប់ខាងឆ្វេង ដើម្បីជ្រើសលុបម៉ូដច្រើនក្នុងពេលតែមួយ
+                    </span>
+                  )}
+                </div>
+
+                <div className="admin-bulk-actions">
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={handleToggleSelectAllCards}
+                    disabled={isBulkDeleting}
+                  >
+                    {allCardsSelected ? 'ដកធីកទាំងអស់' : 'ធីកទាំងអស់'}
+                  </button>
+
+                  {selectedCardIds.length > 0 && (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => setSelectedCardIds([])}
+                        disabled={isBulkDeleting}
+                      >
+                        <X size={15} />
+                        <span>បោះបង់</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        onClick={handleBulkDeleteCards}
+                        disabled={isBulkDeleting}
+                      >
+                        <Trash2 size={15} />
+                        <span>
+                          {isBulkDeleting
+                            ? 'កំពុងលុប...'
+                            : `លុបម៉ូដដែលបានធីក (${selectedCardIds.length})`}
+                        </span>
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {cards.length === 0 ? (
+              <div
+                style={{
+                  padding: '48px 20px',
+                  textAlign: 'center',
+                  color: 'var(--ink-secondary)',
+                }}
+              >
+                មិនទាន់មានម៉ូដធៀបទេ។ សូមចុចប៊ូតុង «បន្ថែមម៉ូដធៀបការថ្មី»
+                ដើម្បីបង្ហោះរូបម៉ូដហាងរបស់អ្នក!
+              </div>
+            ) : (
+              <div className="pricing-table-scroll">
+                <table className="luxury-table">
+                  <thead>
+                    <tr>
+                      <th className="admin-check-cell">
+                        <input
+                          ref={selectAllCheckboxRef}
+                          type="checkbox"
+                          className="admin-checkbox"
+                          checked={allCardsSelected}
+                          onChange={handleToggleSelectAllCards}
+                          aria-label="ធីកជ្រើសម៉ូដទាំងអស់"
+                          title="ធីកជ្រើសទាំងអស់"
+                        />
+                      </th>
+                      <th>ម៉ូដធៀបការ</th>
+                      <th>ប្រភេទតម្លៃ</th>
+                      <th>តម្លៃចាប់ពី</th>
+                      <th>ប្រូម៉ូសិន</th>
+                      <th>ស្ថានភាព</th>
+                      <th>គ្រប់គ្រង</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {cards.map((card) => {
+                      const isSelected = selectedCardIds.includes(card.id);
+                      const eventLabel =
+                        EVENT_TYPES.find((e) => e.id === card.eventType)
+                          ?.label || card.eventType;
+                      const catLabel =
+                        CATEGORIES.find((c) => c.id === card.category)?.label ||
+                        card.category;
+                      const rangeLabel =
+                        PRICE_RANGES.find((r) => r.id === card.priceRange)
+                          ?.shortLabel || card.priceRange;
+                      return (
+                        <tr
+                          key={card.id}
+                          className={isSelected ? 'selected-row' : undefined}
+                        >
+                          <td
+                            className="admin-check-cell"
+                            onClick={() => handleToggleSelectCard(card.id)}
+                          >
+                            <input
+                              type="checkbox"
+                              className="admin-checkbox"
+                              checked={isSelected}
+                              onChange={() => handleToggleSelectCard(card.id)}
+                              onClick={(e) => e.stopPropagation()}
+                              aria-label={`ធីកជ្រើស ${card.name}`}
                             />
-                            <div>
-                              <div style={{ fontWeight: 700 }}>{card.name}</div>
-                              <div
-                                style={{
-                                  fontSize: 12,
-                                  color: 'var(--gold-600)',
-                                }}
-                              >
-                                {card.code} • {eventLabel} ({catLabel})
+                          </td>
+                          <td>
+                            <div className="table-card-cell">
+                              <img
+                                src={resolveAssetUrl(card.images[0])}
+                                alt={card.name}
+                                className="table-thumb"
+                              />
+                              <div>
+                                <div style={{ fontWeight: 700 }}>
+                                  {card.name}
+                                </div>
+                                <div
+                                  style={{
+                                    fontSize: 12,
+                                    color: 'var(--gold-600)',
+                                  }}
+                                >
+                                  {card.code} • {eventLabel} ({catLabel})
+                                </div>
                               </div>
                             </div>
-                          </div>
-                        </td>
-                        <td>
-                          <span
-                            className="status-pill"
-                            style={{
-                              background:
-                                card.eventType === 'wedding'
-                                  ? '#fdf3dc'
-                                  : '#f3eadb',
-                              color:
-                                card.eventType === 'wedding'
-                                  ? '#8f651d'
-                                  : '#5c1a23',
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            {card.eventType === 'wedding'
-                              ? rangeLabel
-                              : eventLabel}
-                          </span>
-                        </td>
-                        <td>
-                          <strong style={{ color: 'var(--burgundy-700)' }}>
-                            {formatRiel(getLowestUnitPrice(card))}
-                          </strong>
-                          <span
-                            style={{ fontSize: 12, color: 'var(--ink-muted)' }}
-                          >
-                            {card.isFlatPackage ? '/កញ្ចប់' : '/សន្លឹក'}
-                          </span>
-                        </td>
-                        <td style={{ fontSize: 12.5 }}>
-                          {card.promoRules?.length || 0} កម្រិត
-                        </td>
-                        <td>
-                          <span
-                            className="status-pill"
-                            style={{
-                              background: card.available
-                                ? '#e2f6ea'
-                                : '#f3e8e8',
-                              color: card.available ? '#1e6f43' : '#9e2a2b',
-                            }}
-                          >
-                            {card.available ? 'កំពុងបង្ហាញ' : 'បានលាក់'}
-                          </span>
-                        </td>
-                        <td>
-                          <div style={{ display: 'flex', gap: 6 }}>
-                            <button
-                              type="button"
-                              className="btn btn-outline btn-sm"
-                              onClick={() => {
-                                setEditingCard(card);
-                                setIsAddingCard(true);
+                          </td>
+                          <td>
+                            <span
+                              className="status-pill"
+                              style={{
+                                background:
+                                  card.eventType === 'wedding'
+                                    ? '#fdf3dc'
+                                    : '#f3eadb',
+                                color:
+                                  card.eventType === 'wedding'
+                                    ? '#8f651d'
+                                    : '#5c1a23',
+                                whiteSpace: 'nowrap',
                               }}
-                              title="កែសម្រួលម៉ូដ តម្លៃ និងប្រូម៉ូសិន"
                             >
-                              <Edit3 size={14} />
-                              <span>កែ</span>
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-ghost btn-sm"
-                              onClick={() => onToggleCardAvailability(card.id)}
-                              title={
-                                card.available ? 'លាក់ម៉ូដនេះ' : 'បង្ហាញម៉ូដនេះ'
-                              }
+                              {card.eventType === 'wedding'
+                                ? rangeLabel
+                                : eventLabel}
+                            </span>
+                          </td>
+                          <td>
+                            <strong style={{ color: 'var(--burgundy-700)' }}>
+                              {formatRiel(getLowestUnitPrice(card))}
+                            </strong>
+                            <span
+                              style={{
+                                fontSize: 12,
+                                color: 'var(--ink-muted)',
+                              }}
                             >
-                              {card.available ? (
-                                <EyeOff size={15} />
-                              ) : (
-                                <Eye size={15} />
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-ghost btn-sm"
-                              onClick={() => handleDuplicateCard(card)}
-                              title="ចម្លងម៉ូដនេះ"
+                              {card.isFlatPackage ? '/កញ្ចប់' : '/សន្លឹក'}
+                            </span>
+                          </td>
+                          <td style={{ fontSize: 12.5 }}>
+                            {card.promoRules?.length || 0} កម្រិត
+                          </td>
+                          <td>
+                            <span
+                              className="status-pill"
+                              style={{
+                                background: card.available
+                                  ? '#e2f6ea'
+                                  : '#f3e8e8',
+                                color: card.available ? '#1e6f43' : '#9e2a2b',
+                              }}
                             >
-                              <Copy size={15} />
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-ghost btn-sm"
-                              onClick={() => {
-                                if (
-                                  window.confirm(
-                                    `តើអ្នកប្រាកដចង់លុបម៉ូដ "${card.name}" មែនទេ?`
-                                  )
-                                ) {
-                                  onDeleteCard(card.id);
+                              {card.available ? 'កំពុងបង្ហាញ' : 'បានលាក់'}
+                            </span>
+                          </td>
+                          <td>
+                            <div style={{ display: 'flex', gap: 6 }}>
+                              <button
+                                type="button"
+                                className="btn btn-outline btn-sm"
+                                onClick={() => {
+                                  setEditingCard(card);
+                                  setIsAddingCard(true);
+                                }}
+                                title="កែសម្រួលម៉ូដ តម្លៃ និងប្រូម៉ូសិន"
+                              >
+                                <Edit3 size={14} />
+                                <span>កែ</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                onClick={() =>
+                                  onToggleCardAvailability(card.id)
                                 }
-                              }}
-                              title="លុបម៉ូដ"
-                            >
-                              <Trash2 size={15} color="#9e2a2b" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                                title={
+                                  card.available
+                                    ? 'លាក់ម៉ូដនេះ'
+                                    : 'បង្ហាញម៉ូដនេះ'
+                                }
+                              >
+                                {card.available ? (
+                                  <EyeOff size={15} />
+                                ) : (
+                                  <Eye size={15} />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                onClick={() => handleDuplicateCard(card)}
+                                title="ចម្លងម៉ូដនេះ"
+                              >
+                                <Copy size={15} />
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                onClick={() => {
+                                  if (
+                                    window.confirm(
+                                      `តើអ្នកប្រាកដចង់លុបម៉ូដ "${card.name}" មែនទេ?`
+                                    )
+                                  ) {
+                                    onDeleteCard(card.id);
+                                  }
+                                }}
+                                title="លុបម៉ូដ"
+                              >
+                                <Trash2 size={15} color="#9e2a2b" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         )}
 

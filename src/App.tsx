@@ -15,6 +15,7 @@ import {
 } from './data/initialData';
 import {
   deleteCloudCard,
+  deleteCloudCardsBulk,
   deleteCloudOrder,
   fetchCloudCards,
   fetchCloudOrders,
@@ -77,9 +78,7 @@ export function App() {
         fetchCloudCards(),
         fetchCloudSettings(),
       ]);
-      if (cloudCards.length > 0) {
-        setCards(cloudCards);
-      }
+      setCards(cloudCards);
       if (cloudSettings) {
         setSettings(cloudSettings);
       }
@@ -228,6 +227,22 @@ export function App() {
     }
   };
 
+  const handleDeleteCardsBulk = async (cardIds: string[]): Promise<boolean> => {
+    if (cardIds.length === 0) return true;
+    try {
+      await deleteCloudCardsBulk(cardIds);
+      const deletedSet = new Set(cardIds);
+      setCards((prev) => prev.filter((c) => !deletedSet.has(c.id)));
+      setFavorites((prev) => prev.filter((id) => !deletedSet.has(id)));
+      showToast(`បានលុបម៉ូដធៀបចំនួន ${cardIds.length} ចេញពី Cloud រួចរាល់!`);
+      return true;
+    } catch (err) {
+      console.error(err);
+      showToast('មិនអាចលុបម៉ូដដែលបានជ្រើសបានទេ');
+      return false;
+    }
+  };
+
   const handleToggleCardAvailability = async (cardId: string) => {
     const target = cards.find((c) => c.id === cardId);
     if (!target) return;
@@ -356,6 +371,7 @@ export function App() {
           onLogout={handleLogoutAdmin}
           onSaveCard={handleSaveCard}
           onDeleteCard={handleDeleteCard}
+          onDeleteCardsBulk={handleDeleteCardsBulk}
           onToggleCardAvailability={handleToggleCardAvailability}
           onUpdateOrderStatus={handleUpdateOrderStatus}
           onDeleteOrder={handleDeleteOrder}
