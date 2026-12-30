@@ -1,9 +1,10 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
   Gift,
   ImagePlus,
+  Pipette,
   Plus,
   Star,
   Trash2,
@@ -116,6 +117,71 @@ function findMostRecentCard(existingCards: WeddingCard[]): WeddingCard | null {
 function extractCodeFromFilename(filename: string): string {
   const base = filename.replace(/^.*[\\/]/, '');
   return base.replace(/\.[^.]+$/, '').trim();
+}
+
+function rgbToHex(r: number, g: number, b: number): string {
+  const toHex = (n: number) =>
+    Math.max(0, Math.min(255, Math.round(n)))
+      .toString(16)
+      .padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`.toUpperCase();
+}
+
+function guessKhmerColorName(r: number, g: number, b: number): string {
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const l = ((max + min) / 2) * 100;
+  const d = max - min;
+  const s = d === 0 ? 0 : (d / (1 - Math.abs(2 * (l / 100) - 1))) * 100;
+
+  let h = 0;
+  if (d !== 0) {
+    if (max === rn) h = ((gn - bn) / d) % 6;
+    else if (max === gn) h = (bn - rn) / d + 2;
+    else h = (rn - gn) / d + 4;
+    h = Math.round(h * 60);
+    if (h < 0) h += 360;
+  }
+
+  if (l >= 93) return 'ស';
+  if (l <= 14) return 'ខ្មៅ';
+  if (s <= 12) {
+    if (l >= 74) return 'ស-គុជ';
+    if (l >= 42) return 'ប្រផេះ';
+    return 'ប្រផេះចាស់';
+  }
+
+  if (h < 15 || h >= 345) {
+    if (l < 35) return 'ក្រហមក្រមៅ';
+    if (l > 72) return 'ផ្កាឈូកស្រាល';
+    return 'ក្រហម';
+  }
+  if (h < 38) {
+    if (l > 76) return 'ក្រែម';
+    if (l < 38) return 'ត្នោត';
+    return 'ទឹកក្រូច';
+  }
+  if (h < 62) {
+    if (l > 76) return 'ក្រែម-មាស';
+    if (s > 36) return 'មាស';
+    return 'លឿងស្រាល';
+  }
+  if (h < 165) {
+    if (l < 35) return 'បៃតងចាស់';
+    if (l > 72) return 'បៃតងខ្ចី';
+    return 'បៃតង';
+  }
+  if (h < 200) return 'ខៀវ-បៃតង';
+  if (h < 250) {
+    if (l < 35) return 'ខៀវទឹកប៊ិច';
+    if (l > 72) return 'ផ្ទៃមេឃ';
+    return 'ខៀវ';
+  }
+  if (h < 295) return l > 72 ? 'ស្វាយស្រាល' : 'ស្វាយ';
+  return l < 40 ? 'ក្រហមស្វាយ' : 'ផ្កាឈូក';
 }
 
 function formatRangeLabel(minQty: number, maxQty: number | null): string {
@@ -350,6 +416,98 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
   const dragDepthRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Interactive photo color picker state
+  const [colorPickerOpen, setColorPickerOpen] = useState(false);
+  const [colorPickerImgIdx, setColorPickerImgIdx] = useState(0);
+  const [colorPickerTargetIdx, setColorPickerTargetIdx] = useState<
+    number | null
+  >(null);
+  const [hoverColor, setHoverColor] = useState<{
+    hex: string;
+    name: string;
+  } | null>(null);
+  const [colorPickerError, setColorPickerError] = useState('');
+  const colorCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    if (!colorPickerOpen) return;
+    const imgUrl = resolveAssetUrl(
+      images[colorPickerImgIdx] || images[0] || ''
+    );
+    if (!imgUrl) return;
+    setColorPickerError('');
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const canvas = colorCanvasRef.current;
+      if (!canvas) return;
+      const maxW = 680;
+      const maxH = 440;
+      const scale = Math.min(maxW / img.width, maxH / img.height, 1);
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    };
+    img.onerror = () => {
+      setColorPickerError(
+        'មិនអាចអានរូបភាពនេះបានទេ សូមសាកជ្រើសរូបផ្សេង ឬប្រើឧបករណ៍ជ្រើសពណ៌ធម្មតា។'
+      );
+    };
+    img.src = imgUrl;
+  }, [colorPickerOpen, colorPickerImgIdx, images]);
+
+  const sampleCanvasColor = (
+    e: React.MouseEvent<HTMLCanvasElement>
+  ): { hex: string; name: string } | null => {
+    const canvas = colorCanvasRef.current;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    const x = Math.floor(((e.clientX - rect.left) / rect.width) * canvas.width);
+    const y = Math.floor(
+      ((e.clientY - rect.top) / rect.height) * canvas.height
+    );
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return null;
+    try {
+      const pixel = ctx.getImageData(
+        Math.max(0, Math.min(canvas.width - 1, x)),
+        Math.max(0, Math.min(canvas.height - 1, y)),
+        1,
+        1
+      ).data;
+      return {
+        hex: rgbToHex(pixel[0], pixel[1], pixel[2]),
+        name: guessKhmerColorName(pixel[0], pixel[1], pixel[2]),
+      };
+    } catch {
+      setColorPickerError(
+        'រូបភាពពីលីងខាងក្រៅនេះមិនអនុញ្ញាតឲ្យចម្លងពណ៌ទេ (រូបដែល Upload ឡើង Cloud អាចចម្លងបានធម្មតា)។'
+      );
+      return null;
+    }
+  };
+
+  const handleCanvasPickColor = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const sampled = sampleCanvasColor(e);
+    if (!sampled) return;
+    if (colorPickerTargetIdx !== null) {
+      setColors((prev) =>
+        prev.map((c, i) =>
+          i === colorPickerTargetIdx
+            ? { name: sampled.name, hex: sampled.hex }
+            : c
+        )
+      );
+      setColorPickerOpen(false);
+      setColorPickerTargetIdx(null);
+    } else {
+      setColors((prev) => [...prev, { name: sampled.name, hex: sampled.hex }]);
+    }
+  };
+
   const uploadImageFiles = async (rawFiles: File[]) => {
     if (rawFiles.length === 0 || uploading) return;
 
@@ -506,7 +664,7 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
     patch: Partial<UnifiedTierPromoRow>
   ) => {
     setFormError('');
-    const nextRows = unifiedRows.map((row, i) => {
+    let nextRows = unifiedRows.map((row, i) => {
       if (i !== idx) return row;
       const next = { ...row, ...patch };
       if (!isFlatPackage && ('minQty' in patch || 'maxQty' in patch)) {
@@ -514,6 +672,23 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
       }
       return next;
     });
+
+    // When Row 1 unitPrice is changed (e.g. 3000), auto-set Row 2 (-50 => 2950) and Row 3 (-100 from Row 2 => 2850)
+    if (!isFlatPackage && idx === 0 && 'unitPrice' in patch) {
+      const p1 = parseInt(patch.unitPrice || '', 10);
+      if (Number.isFinite(p1) && p1 >= 150) {
+        nextRows = nextRows.map((row, i) => {
+          if (i === 1) {
+            return { ...row, unitPrice: String(Math.max(0, p1 - 50)) };
+          }
+          if (i === 2) {
+            return { ...row, unitPrice: String(Math.max(0, p1 - 150)) };
+          }
+          return row;
+        });
+      }
+    }
+
     setUnifiedRows(nextRows);
 
     if ('unitPrice' in patch || 'minQty' in patch) {
@@ -1325,7 +1500,7 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
               <div className="form-label">
                 ជម្រើសពណ៌របស់ធៀបការ (អាចថែម ឬលុបចេញអស់បាន)
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                 {colors.length > 0 && (
                   <button
                     type="button"
@@ -1335,6 +1510,21 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
                   >
                     <Trash2 size={14} />
                     <span>លុបពណ៌ទាំងអស់</span>
+                  </button>
+                )}
+                {images.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-gold btn-sm"
+                    onClick={() => {
+                      setColorPickerTargetIdx(null);
+                      setColorPickerImgIdx(0);
+                      setHoverColor(null);
+                      setColorPickerOpen(true);
+                    }}
+                  >
+                    <Pipette size={14} />
+                    <span>ចម្លងពណ៌ពីរូបធៀប</span>
                   </button>
                 )}
                 <button
@@ -1404,6 +1594,31 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
                         updateColor(idx, { name: e.target.value })
                       }
                     />
+                    {images.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setColorPickerTargetIdx(idx);
+                          setColorPickerImgIdx(0);
+                          setHoverColor(null);
+                          setColorPickerOpen(true);
+                        }}
+                        title="ចម្លងពណ៌ពីរូបធៀប"
+                        aria-label="ចម្លងពណ៌ពីរូបធៀប"
+                        style={{
+                          border: 'none',
+                          background: 'rgba(184, 135, 43, 0.14)',
+                          borderRadius: '50%',
+                          width: 24,
+                          height: 24,
+                          display: 'grid',
+                          placeItems: 'center',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <Pipette size={13} color="#8f651d" />
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() =>
@@ -1444,6 +1659,127 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
           </div>
         </form>
       </div>
+
+      {colorPickerOpen && (
+        <div
+          className="color-picker-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="ចម្លងពណ៌ពីរូបធៀប"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setColorPickerOpen(false);
+              setColorPickerTargetIdx(null);
+            }
+          }}
+        >
+          <div className="color-picker-dialog">
+            <div className="color-picker-header">
+              <div>
+                <div style={{ fontWeight: 700, fontSize: 16 }}>
+                  🎨 ចុចលើរូបធៀបដើម្បីចម្លងពណ៌
+                </div>
+                <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
+                  {colorPickerTargetIdx !== null
+                    ? 'ចុចលើចំណុចពណ៌ណាមួយលើរូប ដើម្បីផ្លាស់ប្តូរពណ៌នេះ'
+                    : 'អាចចុចច្រើនចំណុចលើរូប ដើម្បីបន្ថែមច្រើនពណ៌ រួចចុច «រួចរាល់»'}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="modal-close-btn"
+                onClick={() => {
+                  setColorPickerOpen(false);
+                  setColorPickerTargetIdx(null);
+                }}
+                aria-label="បិទ"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {images.length > 1 && (
+              <div className="color-picker-thumbs">
+                {images.map((img, idx) => (
+                  <button
+                    key={`${img}-${idx}`}
+                    type="button"
+                    className={`detail-thumb-btn ${
+                      idx === colorPickerImgIdx ? 'active' : ''
+                    }`}
+                    onClick={() => setColorPickerImgIdx(idx)}
+                  >
+                    <img src={resolveAssetUrl(img)} alt={`រូបទី ${idx + 1}`} />
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {colorPickerError && (
+              <div
+                style={{
+                  fontSize: 12.5,
+                  color: '#9e2a2b',
+                  background: '#fde8e8',
+                  padding: '8px 12px',
+                  borderRadius: 10,
+                  marginBottom: 10,
+                }}
+              >
+                {colorPickerError}
+              </div>
+            )}
+
+            <div className="color-picker-canvas-wrap">
+              <canvas
+                ref={colorCanvasRef}
+                className="color-picker-canvas"
+                onMouseMove={(e) => {
+                  const s = sampleCanvasColor(e);
+                  if (s) setHoverColor(s);
+                }}
+                onMouseLeave={() => setHoverColor(null)}
+                onClick={handleCanvasPickColor}
+              />
+            </div>
+
+            <div className="color-picker-footer">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span
+                  className="color-picker-preview-dot"
+                  style={{
+                    backgroundColor: hoverColor?.hex || '#EADCC5',
+                  }}
+                />
+                <div style={{ fontSize: 13 }}>
+                  {hoverColor ? (
+                    <>
+                      <strong>{hoverColor.name}</strong>{' '}
+                      <span style={{ color: 'var(--ink-muted)' }}>
+                        ({hoverColor.hex})
+                      </span>
+                    </>
+                  ) : (
+                    <span style={{ color: 'var(--ink-muted)' }}>
+                      រំកិលលើរូបហើយចុចដើម្បីចម្លងពណ៌ (មាន {colors.length} ពណ៌)
+                    </span>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-gold btn-sm"
+                onClick={() => {
+                  setColorPickerOpen(false);
+                  setColorPickerTargetIdx(null);
+                }}
+              >
+                រួចរាល់
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

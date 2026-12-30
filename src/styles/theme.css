@@ -2347,6 +2347,86 @@ a {
   box-shadow: 0 6px 14px rgba(15, 24, 44, 0.2);
 }
 
+/* Interactive Photo Color Picker Overlay */
+.color-picker-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(11, 18, 34, 0.78);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.color-picker-dialog {
+  width: 100%;
+  max-width: 740px;
+  max-height: 92vh;
+  overflow-y: auto;
+  background: var(--bg-paper);
+  border: 1px solid var(--border-gold);
+  border-radius: 20px;
+  padding: 18px 20px;
+  box-shadow: var(--shadow-lg);
+}
+
+.color-picker-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.color-picker-thumbs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+}
+
+.color-picker-canvas-wrap {
+  background: var(--bg-ivory);
+  border: 1px solid var(--border-gold);
+  border-radius: 14px;
+  padding: 10px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  overflow: hidden;
+}
+
+.color-picker-canvas {
+  max-width: 100%;
+  max-height: 55vh;
+  border-radius: 10px;
+  cursor: crosshair;
+  display: block;
+}
+
+.color-picker-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.color-picker-preview-dot {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid var(--border-gold);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+  flex-shrink: 0;
+}
+
 /* Responsive Breakpoints */
 @media (max-width: 1024px) {
   .cards-grid {
