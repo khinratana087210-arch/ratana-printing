@@ -132,6 +132,29 @@ function formatRangeLabel(minQty: number, maxQty: number | null): string {
   return `យកចាប់ពី ${minText} – ${maxText} សន្លឹក`;
 }
 
+function inferPriceRangeFromRows(
+  rows: UnifiedTierPromoRow[],
+  isFlat: boolean
+): Exclude<PriceRangeId, 'all'> | null {
+  if (isFlat) return 'digital';
+  const pricedRows = rows
+    .map((r) => ({
+      minQty: r.minQty || 0,
+      price: parseInt(r.unitPrice, 10),
+    }))
+    .filter((r) => Number.isFinite(r.price) && r.price >= 100);
+
+  if (pricedRows.length === 0) return null;
+
+  // Use the starting tier (lowest minQty, e.g. 100-300) as the reference price
+  pricedRows.sort((a, b) => a.minQty - b.minQty);
+  const refPrice = pricedRows[0].price;
+
+  if (refPrice <= 1000) return '800-1000';
+  if (refPrice <= 2000) return '1000-2000';
+  return '2000-4000';
+}
+
 const DEFAULT_UNIFIED_ROWS: UnifiedTierPromoRow[] = [
   {
     id: 'tp-100-300',
@@ -492,19 +515,22 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
   ) => {
     setFormError('');
     setRowsEditedManually(true);
-    setUnifiedRows((prev) =>
-      prev.map((row, i) => {
-        if (i !== idx) return row;
-        const next = { ...row, ...patch };
-        if (
-          !isFlatPackage &&
-          ('minQty' in patch || 'maxQty' in patch)
-        ) {
-          next.label = formatRangeLabel(next.minQty, next.maxQty);
-        }
-        return next;
-      })
-    );
+    const nextRows = unifiedRows.map((row, i) => {
+      if (i !== idx) return row;
+      const next = { ...row, ...patch };
+      if (!isFlatPackage && ('minQty' in patch || 'maxQty' in patch)) {
+        next.label = formatRangeLabel(next.minQty, next.maxQty);
+      }
+      return next;
+    });
+    setUnifiedRows(nextRows);
+
+    if ('unitPrice' in patch || 'minQty' in patch) {
+      const autoRange = inferPriceRangeFromRows(nextRows, isFlatPackage);
+      if (autoRange) {
+        setPriceRange(autoRange);
+      }
+    }
   };
 
   const addUnifiedRow = () => {
@@ -535,7 +561,12 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
   const removeUnifiedRow = (idx: number) => {
     if (unifiedRows.length <= 1) return;
     setRowsEditedManually(true);
-    setUnifiedRows((prev) => prev.filter((_, i) => i !== idx));
+    const nextRows = unifiedRows.filter((_, i) => i !== idx);
+    setUnifiedRows(nextRows);
+    const autoRange = inferPriceRangeFromRows(nextRows, isFlatPackage);
+    if (autoRange) {
+      setPriceRange(autoRange);
+    }
   };
 
   const updateColor = (idx: number, patch: Partial<ColorOption>) => {
@@ -899,7 +930,18 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
             {eventType === 'wedding' && (
               <>
                 <div className="form-group">
-                  <label className="form-label">ប្រភេទតម្លៃធៀបការ *</label>
+                  <label className="form-label">
+                    ប្រភេទតម្លៃធៀបការ *{' '}
+                    <span
+                      style={{
+                        fontSize: 11.5,
+                        fontWeight: 600,
+                        color: '#176038',
+                      }}
+                    >
+                      (លោត Auto តាមតម្លៃ)
+                    </span>
+                  </label>
                   <select
                     className="form-select"
                     value={priceRange}
@@ -1046,7 +1088,15 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
               <input
                 type="checkbox"
                 checked={isFlatPackage}
-                onChange={(e) => setIsFlatPackage(e.target.checked)}
+                onChange={(e) => {
+                  const nextFlat = e.target.checked;
+                  setIsFlatPackage(nextFlat);
+                  const autoRange = inferPriceRangeFromRows(
+                    unifiedRows,
+                    nextFlat
+                  );
+                  if (autoRange) setPriceRange(autoRange);
+                }}
               />
               <span>គិតតម្លៃជាកញ្ចប់ (ធៀបឌីជីថល)</span>
             </label>
