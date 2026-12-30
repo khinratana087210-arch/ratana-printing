@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -7,6 +7,7 @@ import {
   Plus,
   Star,
   Trash2,
+  UploadCloud,
   X,
 } from 'lucide-react';
 import { CATEGORIES, EVENT_TYPES, PRICE_RANGES } from '../data/initialData';
@@ -125,19 +126,34 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState('');
   const [uploadError, setUploadError] = useState('');
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
+  const dragDepthRef = useRef(0);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const fileList = e.target.files;
-    if (!fileList || fileList.length === 0) return;
-    const files = Array.from(fileList);
+  const uploadImageFiles = async (rawFiles: File[]) => {
+    if (rawFiles.length === 0 || uploading) return;
+
+    const imageFiles = rawFiles.filter(
+      (f) =>
+        f.type.startsWith('image/') ||
+        /\.(jpe?g|png|webp|gif|bmp|avif|heic|heif)$/i.test(f.name)
+    );
+
+    if (imageFiles.length === 0) {
+      setUploadError('សូមជ្រើស ឬទម្លាក់តែឯកសាររូបភាព (JPG, PNG, WEBP) ប៉ុណ្ណោះ។');
+      return;
+    }
+
     setUploading(true);
     setUploadError('');
 
     const uploadedUrls: string[] = [];
     try {
-      for (let i = 0; i < files.length; i++) {
-        setUploadProgress(`កំពុងផ្ទុករូប ${i + 1} / ${files.length} ឡើង Cloud...`);
-        const publicUrl = await uploadCardPhotoToCloud(files[i]);
+      for (let i = 0; i < imageFiles.length; i++) {
+        setUploadProgress(
+          `កំពុងផ្ទុករូប ${i + 1} / ${imageFiles.length} ឡើង Cloud...`
+        );
+        const publicUrl = await uploadCardPhotoToCloud(imageFiles[i]);
         uploadedUrls.push(publicUrl);
       }
       setImages((prev) => {
@@ -162,7 +178,63 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
     } finally {
       setUploading(false);
       setUploadProgress('');
-      e.target.value = '';
+    }
+  };
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+    await uploadImageFiles(Array.from(fileList));
+    e.target.value = '';
+  };
+
+  const hasDraggedFiles = (e: React.DragEvent) =>
+    Array.from(e.dataTransfer?.types || []).includes('Files');
+
+  const handleDragEnter = (e: React.DragEvent) => {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragDepthRef.current += 1;
+    setIsDraggingFiles(true);
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = 'copy';
+    if (!isDraggingFiles) setIsDraggingFiles(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) {
+      setIsDraggingFiles(false);
+    }
+  };
+
+  const handleDropFiles = async (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragDepthRef.current = 0;
+    setIsDraggingFiles(false);
+    const dropped = Array.from(e.dataTransfer?.files || []);
+    if (dropped.length > 0) {
+      await uploadImageFiles(dropped);
+    }
+  };
+
+  const handleModalPaste = async (e: React.ClipboardEvent) => {
+    const pastedFiles = Array.from(e.clipboardData?.files || []).filter((f) =>
+      f.type.startsWith('image/')
+    );
+    if (pastedFiles.length > 0) {
+      e.preventDefault();
+      await uploadImageFiles(pastedFiles);
     }
   };
 
@@ -303,6 +375,9 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => e.preventDefault()}
+      onPaste={handleModalPaste}
     >
       <div className="modal-panel" role="dialog" aria-modal="true">
         <div className="modal-header">
@@ -322,8 +397,14 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} style={{ padding: 24 }}>
-          {/* Multi-Image Upload & Gallery Manager */}
-          <div className="admin-multi-image-box">
+          {/* Multi-Image Drag & Drop Upload & Gallery Manager */}
+          <div
+            className={`admin-multi-image-box ${isDraggingFiles ? 'is-dragging' : ''}`}
+            onDragEnter={handleDragEnter}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDropFiles}
+          >
             <div
               style={{
                 display: 'flex',
@@ -331,7 +412,7 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
                 justifyContent: 'space-between',
                 flexWrap: 'wrap',
                 gap: 10,
-                marginBottom: 14,
+                marginBottom: 12,
               }}
             >
               <div>
@@ -339,29 +420,61 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
                   រូបភាពម៉ូដធៀប ({images.length} រូប)
                 </div>
                 <div style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
-                  អាចរើសម្តងច្រើនរូប (សម្បកក្រៅ, ស្រោម, សន្លឹកខាងក្នុង...) — រូបទី ១ នឹងបង្ហាញជារូបមុខ
+                  ទាញរូបមកទម្លាក់ ឬចុចជ្រើសម្តងច្រើនរូប — រូបទី ១ នឹងបង្ហាញជារូបមុខ
                 </div>
               </div>
 
-              <label
+              <button
+                type="button"
                 className="btn btn-gold btn-sm"
-                style={{ cursor: uploading ? 'wait' : 'pointer' }}
+                disabled={uploading}
+                onClick={() => fileInputRef.current?.click()}
               >
                 <ImagePlus size={16} />
                 <span>
                   {uploading
                     ? uploadProgress || 'កំពុងផ្ទុករូបឡើង Cloud...'
-                    : '+ បង្ហោះរូបច្រើនសន្លឹកពីទូរស័ព្ទ / កុំព្យូទ័រ'}
+                    : '+ ជ្រើសរូបពីទូរស័ព្ទ / កុំព្យូទ័រ'}
                 </span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  multiple
-                  disabled={uploading}
-                  onChange={handleImageUpload}
-                  style={{ display: 'none' }}
-                />
-              </label>
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                disabled={uploading}
+                onChange={handleImageUpload}
+                style={{ display: 'none' }}
+              />
+            </div>
+
+            <div
+              role="button"
+              tabIndex={0}
+              className={`admin-dropzone ${isDraggingFiles ? 'active' : ''} ${uploading ? 'uploading' : ''}`}
+              onClick={() => !uploading && fileInputRef.current?.click()}
+              onKeyDown={(e) => {
+                if ((e.key === 'Enter' || e.key === ' ') && !uploading) {
+                  e.preventDefault();
+                  fileInputRef.current?.click();
+                }
+              }}
+            >
+              <div className="admin-dropzone-icon">
+                <UploadCloud size={26} />
+              </div>
+              <div className="admin-dropzone-title">
+                {uploading
+                  ? uploadProgress || 'កំពុងផ្ទុករូបឡើង Cloud...'
+                  : isDraggingFiles
+                    ? 'ទម្លាក់រូបភាពនៅទីនេះដើម្បីបង្ហោះភ្លាមៗ!'
+                    : 'ទាញរូបភាពមកទម្លាក់នៅទីនេះ (Drag & Drop)'}
+              </div>
+              <div className="admin-dropzone-sub">
+                {uploading
+                  ? 'សូមរង់ចាំបន្តិច រូបភាពកំពុងត្រូវបានរក្សាទុកលើ Cloud ដោយស្វ័យប្រវត្តិ'
+                  : 'អាចទាញទម្លាក់ម្តងច្រើនរូប ចុចជ្រើសពីកុំព្យូទ័រ ឬចុច Ctrl+V ដើម្បី Paste រូបភាព'}
+              </div>
             </div>
 
             {uploadError && (
