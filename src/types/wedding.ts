@@ -124,6 +124,7 @@ export interface ShopSettings {
   telegramUsername: string;
   facebookPage: string;
   address: string;
+  mapUrl: string;
   workingHours: string;
   exchangeRate: number;
 }

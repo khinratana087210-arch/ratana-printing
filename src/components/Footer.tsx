@@ -1,5 +1,5 @@
 import React from 'react';
-import { Clock, MapPin, Phone, Send } from 'lucide-react';
+import { Clock, ExternalLink, MapPin, Phone, Send } from 'lucide-react';
 import { ShopSettings } from '../types/wedding';
 import { buildTelegramUrl, resolveAssetUrl } from '../utils/storage';
 
@@ -12,6 +12,11 @@ export const Footer: React.FC<FooterProps> = ({ settings }) => {
     settings.telegramUsername,
     `សួស្តី ${settings.shopName}! ខ្ញុំចង់សាកសួរព័ត៌មានអំពីម៉ូដធៀប និងតម្លៃ។`
   );
+
+  const safeMapUrl =
+    settings.mapUrl && /^https?:\/\//i.test(settings.mapUrl.trim())
+      ? settings.mapUrl.trim()
+      : '';
 
   return (
     <footer id="contact" className="footer">
@@ -92,7 +97,33 @@ export const Footer: React.FC<FooterProps> = ({ settings }) => {
                   color="#d4ae5e"
                   style={{ marginTop: 4, flexShrink: 0 }}
                 />
-                <span>{settings.address}</span>
+                <div>
+                  <div>{settings.address}</div>
+                  {safeMapUrl && (
+                    <a
+                      href={safeMapUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        marginTop: 6,
+                        padding: '5px 12px',
+                        borderRadius: 999,
+                        border: '1px solid rgba(231, 201, 127, 0.45)',
+                        background: 'rgba(231, 201, 127, 0.12)',
+                        color: '#f6e6be',
+                        fontSize: 12.5,
+                        fontWeight: 600,
+                      }}
+                    >
+                      <MapPin size={13} />
+                      <span>មើលទីតាំងលើ Google Maps</span>
+                      <ExternalLink size={12} />
+                    </a>
+                  )}
+                </div>
               </div>
               <div
                 style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}
@@ -116,6 +147,11 @@ export const Footer: React.FC<FooterProps> = ({ settings }) => {
               <a href={telegramUrl} target="_blank" rel="noreferrer">
                 ទំនាក់ទំនងផ្ទាល់តាម Telegram
               </a>
+              {safeMapUrl && (
+                <a href={safeMapUrl} target="_blank" rel="noreferrer">
+                  មើលផែនទីទីតាំងហាង (Google Maps)
+                </a>
+              )}
             </div>
           </div>
         </div>

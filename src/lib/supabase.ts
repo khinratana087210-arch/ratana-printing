@@ -56,6 +56,7 @@ interface SettingsRow {
   telegram_username: string;
   facebook_page: string;
   address: string;
+  map_url?: string;
   working_hours: string;
   exchange_rate: number;
 }
@@ -158,6 +159,7 @@ function rowToSettings(row: SettingsRow): ShopSettings {
     telegramUsername: row.telegram_username,
     facebookPage: row.facebook_page || '',
     address: row.address,
+    mapUrl: row.map_url || '',
     workingHours: row.working_hours,
     exchangeRate: row.exchange_rate || 4000,
   };
@@ -259,6 +261,7 @@ export async function updateCloudSettings(
         telegram_username: settings.telegramUsername,
         facebook_page: settings.facebookPage,
         address: settings.address,
+        map_url: settings.mapUrl || '',
         working_hours: settings.workingHours,
         exchange_rate: settings.exchangeRate,
         updated_at: new Date().toISOString(),

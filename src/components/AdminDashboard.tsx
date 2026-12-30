@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Cloud,
@@ -86,6 +86,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   >('all');
   const [settingsForm, setSettingsForm] = useState<ShopSettings>(settings);
   const [savedNotice, setSavedNotice] = useState('');
+
+  useEffect(() => {
+    setSettingsForm(settings);
+  }, [settings]);
 
   const stats = useMemo(() => {
     const pendingCount = orders.filter((o) => o.status === 'pending').length;
@@ -909,6 +913,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       setSettingsForm({
                         ...settingsForm,
                         address: e.target.value,
+                      })
+                    }
+                  />
+                </div>
+                <div className="form-group full">
+                  <label className="form-label">
+                    លីងផែនទី Google Maps (Link Map ទីតាំងហាង)
+                  </label>
+                  <input
+                    type="url"
+                    className="form-input"
+                    placeholder="ឧ. https://maps.app.goo.gl/... ឬ https://maps.google.com/..."
+                    value={settingsForm.mapUrl || ''}
+                    onChange={(e) =>
+                      setSettingsForm({
+                        ...settingsForm,
+                        mapUrl: e.target.value,
                       })
                     }
                   />
