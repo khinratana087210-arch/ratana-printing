@@ -1,0 +1,26 @@
+name: Keep Supabase Alive (Auto-Ping)
+
+on:
+  schedule:
+    # Runs every 3 days at 02:00 UTC (09:00 AM Cambodia time)
+    - cron: '0 2 */3 * *'
+  workflow_dispatch:
+
+jobs:
+  ping-supabase:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase Database
+        run: |
+          HTTP_STATUS=$(curl -s -o /tmp/resp.json -w "%{http_code}" \
+            "https://dhzhqsrgxdqofnlusypq.supabase.co/rest/v1/shop_settings?select=id&limit=1" \
+            -H "apikey: sb_publishable_QiZmV6n312G-RF1fPsrw2Q_pYYgxx0s" \
+            -H "Authorization: Bearer sb_publishable_QiZmV6n312G-RF1fPsrw2Q_pYYgxx0s")
+          echo "HTTP Status: $HTTP_STATUS"
+          cat /tmp/resp.json
+          echo ""
+          if [ "$HTTP_STATUS" -ne 200 ]; then
+            echo "Supabase ping failed with status $HTTP_STATUS"
+            exit 1
+          fi
+          echo "Supabase is active and healthy!"
