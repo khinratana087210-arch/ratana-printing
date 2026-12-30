@@ -113,6 +113,11 @@ function findMostRecentCard(existingCards: WeddingCard[]): WeddingCard | null {
   return sorted[0];
 }
 
+function extractCodeFromFilename(filename: string): string {
+  const base = filename.replace(/^.*[\\/]/, '');
+  return base.replace(/\.[^.]+$/, '').trim();
+}
+
 function formatRangeLabel(minQty: number, maxQty: number | null): string {
   const minText = minQty.toLocaleString('en-US');
   if (maxQty === null || maxQty <= 0) {
@@ -357,6 +362,15 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
     if (imageFiles.length === 0) {
       setUploadError('សូមជ្រើស ឬទម្លាក់តែឯកសាររូបភាព (JPG, PNG, WEBP) ប៉ុណ្ណោះ។');
       return;
+    }
+
+    // Auto-fill card code (and card name) from the first uploaded image's filename without extension
+    const extractedCode = extractCodeFromFilename(imageFiles[0].name);
+    if (extractedCode && !code.trim()) {
+      setCode(extractedCode);
+      if (!nameEditedManually) {
+        setName(extractedCode);
+      }
     }
 
     setUploading(true);
@@ -871,12 +885,23 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
           {/* Basic Info */}
           <div className="form-grid">
             <div className="form-group">
-              <label className="form-label">លេខកូដម៉ូដ *</label>
+              <label className="form-label">
+                លេខកូដម៉ូដ *{' '}
+                <span
+                  style={{
+                    fontSize: 11.5,
+                    fontWeight: 600,
+                    color: '#176038',
+                  }}
+                >
+                  (យកតាមឈ្មោះរូប Auto)
+                </span>
+              </label>
               <input
                 type="text"
                 required
                 className="form-input"
-                placeholder="ឧ. 001, A-102, SM-510"
+                placeholder="ទម្លាក់រូបនឹងលោតឈ្មោះរូបមក Auto ឬវាយផ្ទាល់..."
                 value={code}
                 onChange={(e) => {
                   const nextCode = e.target.value;
