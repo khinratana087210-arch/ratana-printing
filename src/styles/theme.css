@@ -2316,6 +2316,37 @@ a {
   justify-content: center;
 }
 
+.admin-tagline-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.admin-tagline-chip {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-gold);
+  background: var(--bg-paper);
+  color: var(--ink-primary);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.admin-tagline-chip:hover {
+  border-color: var(--gold-500);
+  background: #fdf6e3;
+}
+
+.admin-tagline-chip.active {
+  background: linear-gradient(135deg, var(--navy-900) 0%, var(--navy-800) 100%);
+  border-color: var(--gold-500);
+  color: var(--gold-200);
+  box-shadow: 0 6px 14px rgba(15, 24, 44, 0.2);
+}
+
 /* Responsive Breakpoints */
 @media (max-width: 1024px) {
   .cards-grid {
