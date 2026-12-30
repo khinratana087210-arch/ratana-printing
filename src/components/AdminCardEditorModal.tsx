@@ -467,9 +467,6 @@ export const AdminCardEditorModal: React.FC<AdminCardEditorModalProps> = ({
   return (
     <div
       className="modal-backdrop"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => e.preventDefault()}
       onPaste={handleModalPaste}

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -54,6 +54,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
 }) => {
   const [selectedImageIdx, setSelectedImageIdx] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const backdropMouseDownRef = useRef(false);
 
   const totalImages = card.images.length;
   const goPrevImage = (e?: React.MouseEvent) => {
@@ -141,8 +142,14 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
     <>
       <div
         className="modal-backdrop"
+        onMouseDown={(e) => {
+          backdropMouseDownRef.current = e.target === e.currentTarget;
+        }}
         onClick={(e) => {
-          if (e.target === e.currentTarget) onClose();
+          if (backdropMouseDownRef.current && e.target === e.currentTarget) {
+            onClose();
+          }
+          backdropMouseDownRef.current = false;
         }}
       >
         <div className="modal-panel" role="dialog" aria-modal="true">
