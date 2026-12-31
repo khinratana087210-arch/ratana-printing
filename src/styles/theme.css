@@ -2650,10 +2650,15 @@ a {
   }
 }
 
+.show-mobile-text {
+  display: none;
+}
+
 /* Responsive Breakpoints */
 @media (max-width: 1024px) {
   .cards-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
   }
   .trust-strip,
   .steps-grid,
@@ -2865,20 +2870,132 @@ a {
     font-size: 13px;
     padding: 9px 10px;
   }
-  .cards-grid,
   .steps-grid,
   .form-grid,
   .footer-grid,
   .admin-stats-grid {
     grid-template-columns: 1fr;
   }
+  .cards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .wedding-card {
+    border-radius: 14px;
+  }
+  .card-media {
+    aspect-ratio: 1 / 1;
+  }
+  .card-top-badges {
+    top: 7px;
+    left: 7px;
+    right: 40px;
+    gap: 4px;
+  }
+  .badge-code {
+    padding: 2px 7px;
+    font-size: 10px;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .card-top-badges .badge-promo,
+  .card-hover-cta {
+    display: none;
+  }
+  .card-photo-count-badge {
+    bottom: 6px;
+    left: 6px;
+    padding: 2px 7px;
+    font-size: 10px;
+  }
+  .fav-heart-btn {
+    top: 7px;
+    right: 7px;
+    width: 30px;
+    height: 30px;
+  }
+  .fav-heart-btn svg {
+    width: 14px;
+    height: 14px;
+  }
+  .card-body {
+    padding: 10px 10px 11px;
+  }
+  .card-meta-row {
+    margin-bottom: 4px;
+  }
+  .card-category-label {
+    font-size: 10.5px;
+  }
+  .color-dot {
+    width: 10px;
+    height: 10px;
+  }
+  .card-title {
+    font-size: 13px;
+    line-height: 1.4;
+    margin: 0 0 3px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .card-tagline {
+    font-size: 11px;
+    line-height: 1.4;
+    margin: 0 0 8px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: 0 0 auto;
+  }
+  .card-promo-strip {
+    padding: 6px 8px;
+    margin-bottom: 8px;
+    border-radius: 10px;
+    gap: 5px;
+    font-size: 10.5px;
+    line-height: 1.45;
+  }
+  .card-promo-text {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .card-pricing-box {
+    padding: 7px 9px;
+    border-radius: 10px;
+    margin-bottom: 9px;
+    margin-top: auto;
+  }
+  .price-start-label {
+    font-size: 10px;
+  }
+  .price-main {
+    font-size: 14px;
+    line-height: 1.25;
+  }
+  .price-unit {
+    font-size: 10px;
+  }
+  .hide-mobile-text {
+    display: none;
+  }
+  .show-mobile-text {
+    display: inline;
+  }
   .card-actions {
-    grid-template-columns: 1.25fr 1fr;
-    gap: 8px;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
   }
   .card-actions .btn {
-    padding: 9px 10px;
-    font-size: 13px;
+    padding: 7px 5px;
+    font-size: 11.5px;
+    gap: 4px;
+    white-space: nowrap;
   }
   .spec-grid {
     grid-template-columns: 1fr;

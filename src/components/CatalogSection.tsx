@@ -460,11 +460,11 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
                         style={{ cursor: 'pointer' }}
                       >
                         <Gift
-                          size={15}
+                          size={14}
                           color="#7a2631"
                           style={{ marginTop: 2, flexShrink: 0 }}
                         />
-                        <span>
+                        <span className="card-promo-text">
                           <strong style={{ color: 'var(--burgundy-700)' }}>
                             ប្រូម៉ូសិន៖{' '}
                           </strong>
@@ -502,15 +502,18 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
                         className="btn btn-outline btn-sm"
                         onClick={() => onSelectCard(card)}
                       >
-                        <Eye size={15} />
-                        <span>មើលប្រូម៉ូសិន &amp; តម្លៃ</span>
+                        <Eye size={14} />
+                        <span className="hide-mobile-text">
+                          មើលប្រូម៉ូសិន &amp; តម្លៃ
+                        </span>
+                        <span className="show-mobile-text">មើល</span>
                       </button>
                       <button
                         type="button"
                         className="btn btn-gold btn-sm"
                         onClick={() => onOrderCard(card)}
                       >
-                        <ShoppingBag size={15} />
+                        <ShoppingBag size={14} />
                         <span>កុម្ម៉ង់</span>
                       </button>
                     </div>
