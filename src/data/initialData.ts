@@ -122,6 +122,8 @@ export const INITIAL_SHOP_SETTINGS: ShopSettings = {
   mapUrl: '',
   logoUrl: '',
   heroImageUrl: '',
+  metaPixelId: '',
+  gaMeasurementId: '',
   workingHours: 'ចន្ទ – អាទិត្យ ៖ ០៨:០០ ព្រឹក – ០៧:០០ ល្ងាច',
   exchangeRate: 4000,
 };

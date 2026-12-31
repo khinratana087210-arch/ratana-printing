@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  BarChart3,
   Check,
   CheckSquare,
   Cloud,
@@ -53,6 +54,7 @@ import {
   toggleLicenseKeyActive,
   uploadShopAssetToCloud,
 } from '../lib/supabase';
+import { AdminAnalyticsPanel } from './AdminAnalyticsPanel';
 import { AdminCardEditorModal } from './AdminCardEditorModal';
 
 interface AdminDashboardProps {
@@ -79,7 +81,7 @@ interface AdminDashboardProps {
   onResetDemo: () => void;
 }
 
-export type AdminTab = 'cards' | 'orders' | 'settings' | 'keys';
+export type AdminTab = 'cards' | 'orders' | 'analytics' | 'settings' | 'keys';
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   cards,
@@ -556,6 +558,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             >
               <ShoppingBag size={16} />
               <span>ការកុម្ម៉ង់អតិថិជន ({orders.length})</span>
+            </button>
+            <button
+              type="button"
+              className={`admin-tab ${activeTab === 'analytics' ? 'active' : ''}`}
+              onClick={() => setActiveTab('analytics')}
+            >
+              <BarChart3 size={16} />
+              <span>ស្ថិតិអ្នកចូលមើល &amp; ខេត្ត</span>
             </button>
             <button
               type="button"
@@ -1155,6 +1165,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         )}
 
+        {/* TAB 2.5: ANALYTICS & CAMBODIA PROVINCES */}
+        {activeTab === 'analytics' && (
+          <AdminAnalyticsPanel shopSlug={shopSlug} />
+        )}
+
         {/* TAB 3: SETTINGS */}
         {activeTab === 'settings' && (
           <div style={{ display: 'grid', gap: 20, maxWidth: 820 }}>
@@ -1522,6 +1537,40 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       setSettingsForm({
                         ...settingsForm,
                         mapUrl: e.target.value,
+                      })
+                    }
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">
+                    Facebook / Meta Pixel ID (សម្រាប់ Boost Page ឲ្យចំគោលដៅ)
+                  </label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="ឧ. 123456789012345 (ទុកទទេបើមិនទាន់មាន)"
+                    value={settingsForm.metaPixelId || ''}
+                    onChange={(e) =>
+                      setSettingsForm({
+                        ...settingsForm,
+                        metaPixelId: e.target.value.replace(/[^0-9]/g, ''),
+                      })
+                    }
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">
+                    Google Analytics 4 ID (ជម្រើសបន្ថែម)
+                  </label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    placeholder="ឧ. G-XXXXXXXXXX (ទុកទទេបើមិនទាន់មាន)"
+                    value={settingsForm.gaMeasurementId || ''}
+                    onChange={(e) =>
+                      setSettingsForm({
+                        ...settingsForm,
+                        gaMeasurementId: e.target.value.trim(),
                       })
                     }
                   />

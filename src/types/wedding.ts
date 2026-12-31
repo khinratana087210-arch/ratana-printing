@@ -127,8 +127,27 @@ export interface ShopSettings {
   mapUrl: string;
   logoUrl?: string;
   heroImageUrl?: string;
+  metaPixelId?: string;
+  gaMeasurementId?: string;
   workingHours: string;
   exchangeRate: number;
+}
+
+export type VisitEventType = 'page_view' | 'card_view' | 'telegram_click';
+
+export interface PageVisitRecord {
+  id: string;
+  shopSlug: string;
+  visitorId: string;
+  eventType: VisitEventType;
+  cardCode: string;
+  cardName: string;
+  country: string;
+  province: string;
+  city: string;
+  deviceType: 'mobile' | 'tablet' | 'desktop';
+  source: string;
+  createdAt: string;
 }
 
 export type AdminRole = 'super_admin' | 'shop_owner';

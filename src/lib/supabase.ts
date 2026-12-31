@@ -4,7 +4,9 @@ import {
   CustomerOrder,
   LicenseKeyRecord,
   OrderStatus,
+  PageVisitRecord,
   ShopSettings,
+  VisitEventType,
   WeddingCard,
 } from '../types/wedding';
 import { compressImageFile } from '../utils/storage';
@@ -62,6 +64,8 @@ interface SettingsRow {
   map_url?: string;
   logo_url?: string;
   hero_image_url?: string;
+  meta_pixel_id?: string;
+  ga_measurement_id?: string;
   working_hours: string;
   exchange_rate: number;
   is_active?: boolean;
@@ -168,6 +172,8 @@ function rowToSettings(row: SettingsRow): ShopSettings {
     mapUrl: row.map_url || '',
     logoUrl: row.logo_url || '',
     heroImageUrl: row.hero_image_url || '',
+    metaPixelId: row.meta_pixel_id || '',
+    gaMeasurementId: row.ga_measurement_id || '',
     workingHours: row.working_hours,
     exchangeRate: row.exchange_rate || 4000,
   };
@@ -286,6 +292,8 @@ export async function updateCloudSettings(
     map_url: settings.mapUrl || '',
     logo_url: settings.logoUrl || '',
     hero_image_url: settings.heroImageUrl || '',
+    meta_pixel_id: (settings.metaPixelId || '').trim(),
+    ga_measurement_id: (settings.gaMeasurementId || '').trim().toUpperCase(),
     working_hours: settings.workingHours,
     exchange_rate: settings.exchangeRate,
     updated_at: new Date().toISOString(),
@@ -612,4 +620,80 @@ export async function deleteLicenseKey(keyCode: string): Promise<void> {
     .delete()
     .eq('key_code', keyCode);
   if (error) throw error;
+}
+
+// ---- Visitor & Province Analytics APIs ----
+export async function recordCloudVisit(params: {
+  shopSlug: string;
+  visitorId: string;
+  eventType: VisitEventType;
+  cardCode?: string;
+  cardName?: string;
+  country: string;
+  province: string;
+  city: string;
+  deviceType: 'mobile' | 'tablet' | 'desktop';
+  source: string;
+}): Promise<void> {
+  await supabase.from('page_visits').insert({
+    shop_slug: params.shopSlug,
+    visitor_id: params.visitorId,
+    event_type: params.eventType,
+    card_code: params.cardCode || '',
+    card_name: params.cardName || '',
+    country: params.country || 'KH',
+    province: params.province || 'ភ្នំពេញ',
+    city: params.city || '',
+    device_type: params.deviceType,
+    source: params.source || 'direct',
+  });
+}
+
+export async function fetchCloudVisits(
+  shopSlug = 'main',
+  sinceIso?: string
+): Promise<PageVisitRecord[]> {
+  let query = supabase
+    .from('page_visits')
+    .select('*')
+    .eq('shop_slug', shopSlug)
+    .order('created_at', { ascending: false })
+    .limit(5000);
+
+  if (sinceIso) {
+    query = query.gte('created_at', sinceIso);
+  }
+
+  const { data, error } = await query;
+  if (error) throw error;
+
+  interface VisitRow {
+    id: string;
+    shop_slug: string;
+    visitor_id: string;
+    event_type: VisitEventType;
+    card_code: string;
+    card_name: string;
+    country: string;
+    province: string;
+    city: string;
+    device_type: 'mobile' | 'tablet' | 'desktop';
+    source: string;
+    created_at: string;
+  }
+
+  return ((data || []) as VisitRow[]).map((r) => ({
+    id: r.id,
+    shopSlug: r.shop_slug,
+    visitorId: r.visitor_id,
+    eventType: r.event_type,
+    cardCode: r.card_code || '',
+    cardName: r.card_name || '',
+    country: r.country || 'KH',
+    province: r.province || 'មិនស្គាល់',
+    city: r.city || '',
+    deviceType: r.device_type || 'mobile',
+    source: r.source || 'direct',
+    createdAt: r.created_at,
+  }));
 }

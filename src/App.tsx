@@ -22,6 +22,7 @@ import {
   fetchCloudOrders,
   fetchCloudSettings,
   insertCloudOrder,
+  recordCloudVisit,
   supabase,
   toggleCloudCardAvailability,
   updateCloudOrderStatus,
@@ -43,6 +44,15 @@ import {
   saveToStorage,
   STORAGE_KEYS,
 } from './utils/storage';
+import {
+  detectDeviceType,
+  detectTrafficSource,
+  fetchVisitorGeo,
+  getOrCreateVisitorId,
+  initTrackingPixels,
+  trackPixelCardView,
+  trackPixelTelegramOrder,
+} from './utils/analytics';
 
 export function App() {
   const initialParams = useMemo(() => {
@@ -165,6 +175,75 @@ export function App() {
     }
   }, [settings.shopName, settings.shopSubtitle, settings.logoUrl]);
 
+  // Initialize Meta Pixel (Facebook) & Google Analytics 4 on storefront
+  useEffect(() => {
+    if (viewMode !== 'store' || shopNotFound) return;
+    initTrackingPixels(settings.metaPixelId, settings.gaMeasurementId);
+  }, [viewMode, shopNotFound, settings.metaPixelId, settings.gaMeasurementId]);
+
+  // Record 1 privacy-safe storefront visit per session with Cambodia province via /api/geo
+  useEffect(() => {
+    if (viewMode !== 'store' || shopNotFound) return;
+    const sessionKey = `rp_pv_logged_${shopSlug}`;
+    try {
+      if (sessionStorage.getItem(sessionKey)) return;
+      sessionStorage.setItem(sessionKey, '1');
+    } catch {
+      // continue if sessionStorage unavailable
+    }
+
+    let active = true;
+    (async () => {
+      try {
+        const geo = await fetchVisitorGeo();
+        if (!active) return;
+        await recordCloudVisit({
+          shopSlug,
+          visitorId: getOrCreateVisitorId(),
+          eventType: 'page_view',
+          country: geo.country,
+          province: geo.province,
+          city: geo.city,
+          deviceType: detectDeviceType(),
+          source: detectTrafficSource(),
+        });
+      } catch {
+        // Non-blocking analytics
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [viewMode, shopNotFound, shopSlug]);
+
+  const handleOpenCardDetail = useCallback(
+    (card: WeddingCard) => {
+      setSelectedCard(card);
+      trackPixelCardView(card);
+      (async () => {
+        try {
+          const geo = await fetchVisitorGeo();
+          await recordCloudVisit({
+            shopSlug,
+            visitorId: getOrCreateVisitorId(),
+            eventType: 'card_view',
+            cardCode: card.code,
+            cardName: card.name,
+            country: geo.country,
+            province: geo.province,
+            city: geo.city,
+            deviceType: detectDeviceType(),
+            source: detectTrafficSource(),
+          });
+        } catch {
+          // Non-blocking
+        }
+      })();
+    },
+    [shopSlug]
+  );
+
   const handleToggleFavorite = (cardId: string) => {
     setFavorites((prev) => {
       const exists = prev.includes(cardId);
@@ -199,7 +278,7 @@ export function App() {
   };
 
   const handleOpenOrderForCard = (card: WeddingCard) => {
-    setSelectedCard(card);
+    handleOpenCardDetail(card);
   };
 
   const handleTelegramOrderSent = async (
@@ -211,6 +290,26 @@ export function App() {
     unlockedPromos: string[]
   ) => {
     showToast('កំពុងបើក Telegram ដើម្បីផ្ញើការកុម្ម៉ង់ទៅហាង...');
+    trackPixelTelegramOrder(card, total, qty);
+    (async () => {
+      try {
+        const geo = await fetchVisitorGeo();
+        await recordCloudVisit({
+          shopSlug,
+          visitorId: getOrCreateVisitorId(),
+          eventType: 'telegram_click',
+          cardCode: card.code,
+          cardName: card.name,
+          country: geo.country,
+          province: geo.province,
+          city: geo.city,
+          deviceType: detectDeviceType(),
+          source: detectTrafficSource(),
+        });
+      } catch {
+        // Non-blocking
+      }
+    })();
     const newOrder: CustomerOrder = {
       id: `ord-${Date.now()}`,
       orderCode: `RP-${String(Date.now()).slice(-5)}`,
@@ -544,13 +643,13 @@ export function App() {
           onChangeEventType={(ev) => setActiveEventType(ev)}
           onChangePriceRange={(range) => setActivePriceRange(range)}
           onToggleFavorite={handleToggleFavorite}
-          onSelectCard={(card) => setSelectedCard(card)}
+          onSelectCard={handleOpenCardDetail}
           onOrderCard={handleOpenOrderForCard}
         />
 
         <PricingGuideSection
           cards={cards}
-          onSelectCard={(card) => setSelectedCard(card)}
+          onSelectCard={handleOpenCardDetail}
         />
       </main>
 
@@ -577,7 +676,7 @@ export function App() {
           setFavorites([]);
           showToast('បានសម្អាតបញ្ជីម៉ូដពេញចិត្ត');
         }}
-        onSelectCard={(card) => setSelectedCard(card)}
+        onSelectCard={handleOpenCardDetail}
         onOrderCard={handleOpenOrderForCard}
       />
 
