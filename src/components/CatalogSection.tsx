@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Eye,
   Gift,
@@ -48,6 +48,19 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortOption>('featured');
   const [onlyFavorites, setOnlyFavorites] = useState(false);
+  const cardsGridRef = useRef<HTMLDivElement | null>(null);
+
+  const scrollToCardsIfNeeded = () => {
+    window.setTimeout(() => {
+      const el = cardsGridRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      // Gently scroll into view if the cards grid is mostly below the screen (especially on smartphones)
+      if (rect.top > window.innerHeight * 0.65) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }, 80);
+  };
 
   const visibleCards = useMemo(() => {
     return cards.filter((c) => c.available);
@@ -185,6 +198,9 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
                     onClick={() => {
                       onChangeEventType(ev.id);
                       onChangePriceRange('all');
+                      if (ev.id !== 'wedding') {
+                        scrollToCardsIfNeeded();
+                      }
                     }}
                   >
                     <div>
@@ -254,6 +270,7 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
                       className={`price-range-pill ${isActive ? 'active' : ''}`}
                       onClick={() => {
                         onChangePriceRange(range.id);
+                        scrollToCardsIfNeeded();
                       }}
                     >
                       <div className="price-range-pill-title">
@@ -354,21 +371,33 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
             </button>
           </div>
         ) : (
-          <div className="cards-grid">
-            {filteredCards.map((card) => {
+          <div
+            ref={cardsGridRef}
+            key={`${activeEventType}-${activePriceRange}-${sortBy}-${onlyFavorites}`}
+            className="cards-grid"
+          >
+            {filteredCards.map((card, idx) => {
               const isSaved = favorites.includes(card.id);
               const lowestPrice = getLowestUnitPrice(card);
               const highestPrice = getHighestUnitPrice(card);
               const topPromo = card.promoRules?.[0];
 
               return (
-                <article key={card.id} className="wedding-card">
+                <article
+                  key={card.id}
+                  className="wedding-card card-animate-in"
+                  style={{ animationDelay: `${Math.min(idx, 8) * 45}ms` }}
+                >
                   <div className="card-media" onClick={() => onSelectCard(card)}>
                     <img
                       src={resolveAssetUrl(card.images[0])}
                       alt={card.name}
                       loading="lazy"
                     />
+                    <div className="card-hover-cta">
+                      <Eye size={14} />
+                      <span>ចុចមើលប្រូម៉ូសិន &amp; តម្លៃ</span>
+                    </div>
                     <div className="card-top-badges">
                       <span className="badge-code">{card.code}</span>
                       <span className="badge-promo">
@@ -446,7 +475,11 @@ export const CatalogSection: React.FC<CatalogSectionProps> = ({
                       </div>
                     )}
 
-                    <div className="card-pricing-box">
+                    <div
+                      className="card-pricing-box"
+                      onClick={() => onSelectCard(card)}
+                      style={{ cursor: 'pointer' }}
+                    >
                       <div>
                         <span className="price-start-label">
                           {card.isFlatPackage ? 'តម្លៃកញ្ចប់ចាប់ពី' : 'តម្លៃតាមចំនួន'}

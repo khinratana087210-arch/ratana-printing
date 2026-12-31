@@ -2466,6 +2466,190 @@ a {
   display: block;
 }
 
+/* Smooth Micro-Interactions, Card Reveal & Modal Animations */
+@keyframes backdropFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modalPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(22px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes sheetSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(48px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes drawerSlideIn {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes cardPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes filterReveal {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes imgFadeIn {
+  from {
+    opacity: 0.35;
+    transform: scale(1.02);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes pricePop {
+  0% {
+    transform: scale(0.94);
+    opacity: 0.7;
+  }
+  60% {
+    transform: scale(1.04);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.modal-backdrop,
+.drawer-backdrop,
+.lightbox-backdrop {
+  animation: backdropFadeIn 0.2s ease both;
+}
+
+.modal-panel {
+  animation: modalPopIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.drawer-panel {
+  animation: drawerSlideIn 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.price-range-bar {
+  animation: filterReveal 0.24s ease both;
+}
+
+.card-animate-in {
+  animation: cardPopIn 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.detail-photo-img,
+.lightbox-img {
+  animation: imgFadeIn 0.24s ease both;
+}
+
+.price-pop {
+  display: inline-block;
+  animation: pricePop 0.26s ease both;
+}
+
+.card-hover-cta {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translate(-50%, 10px);
+  opacity: 0;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(11, 18, 34, 0.88);
+  border: 1px solid rgba(212, 169, 77, 0.75);
+  color: #f6e6be;
+  font-size: 12.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  pointer-events: none;
+  backdrop-filter: blur(6px);
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.wedding-card:hover .card-hover-cta {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* Tactile Press Feedback for PC & Smartphone */
+.btn,
+.event-type-card,
+.price-range-pill,
+.qty-pill,
+.tier-row.clickable,
+.promo-milestone,
+.fav-heart-btn {
+  transition:
+    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.2s ease,
+    background 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.btn:active:not(:disabled),
+.event-type-card:active,
+.price-range-pill:active,
+.qty-pill:active,
+.tier-row.clickable:active,
+.promo-milestone:active,
+.fav-heart-btn:active {
+  transform: scale(0.96);
+}
+
+.wedding-card:active {
+  transform: translateY(-2px) scale(0.985);
+}
+
+@media (max-width: 680px) {
+  .modal-panel {
+    animation: sheetSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+}
+
 /* Responsive Breakpoints */
 @media (max-width: 1024px) {
   .cards-grid {

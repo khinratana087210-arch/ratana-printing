@@ -44,6 +44,18 @@ interface CardDetailModalProps {
 
 const QTY_PRESETS = [100, 300, 500, 800, 1000, 1500];
 
+function normalizeNumericInput(raw: string): string {
+  // Convert Khmer digits (០-៩) to ASCII digits (0-9) and keep digits only
+  const khmerDigits = '០១២៣៤៥៦៧៨៩';
+  let mapped = '';
+  for (const ch of raw) {
+    const khIdx = khmerDigits.indexOf(ch);
+    if (khIdx >= 0) mapped += String(khIdx);
+    else if (ch >= '0' && ch <= '9') mapped += ch;
+  }
+  return mapped;
+}
+
 export const CardDetailModal: React.FC<CardDetailModalProps> = ({
   card,
   settings,
@@ -83,12 +95,17 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
   const [selectedColor, setSelectedColor] = useState(
     card.colors[0]?.name || 'ពណ៌តាមគំរូដើម'
   );
-  const [quantity, setQuantity] = useState(
-    card.isFlatPackage ? 1 : Math.max(card.minOrderQty, 300)
-  );
+  const initialQty = card.isFlatPackage ? 1 : Math.max(card.minOrderQty, 300);
+  const [quantity, setQuantity] = useState(initialQty);
+  const [qtyInput, setQtyInput] = useState(String(initialQty));
   const [selectedTierId, setSelectedTierId] = useState<string>(
     card.pricingTiers[0]?.id || ''
   );
+
+  const applyQuantity = (nextQty: number) => {
+    setQuantity(nextQty);
+    setQtyInput(String(nextQty));
+  };
 
   const estimate = useMemo(
     () =>
@@ -228,6 +245,8 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
                 onClick={() => setLightboxOpen(true)}
               >
                 <img
+                  key={selectedImageIdx}
+                  className="detail-photo-img"
                   src={resolveAssetUrl(
                     card.images[selectedImageIdx] || card.images[0]
                   )}
@@ -329,7 +348,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
                             className={`promo-milestone ${isUnlocked ? 'unlocked' : ''}`}
                             onClick={() => {
                               if (!card.isFlatPackage) {
-                                setQuantity(rule.minQty);
+                                applyQuantity(rule.minQty);
                               }
                             }}
                             style={{
@@ -479,7 +498,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
                           if (card.isFlatPackage) {
                             setSelectedTierId(tier.id);
                           } else {
-                            setQuantity(tier.minQty);
+                            applyQuantity(tier.minQty);
                           }
                         }}
                       >
@@ -537,7 +556,7 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
                           key={preset}
                           type="button"
                           className={`qty-pill ${quantity === preset ? 'active' : ''}`}
-                          onClick={() => setQuantity(preset)}
+                          onClick={() => applyQuantity(preset)}
                         >
                           {preset.toLocaleString()} សន្លឹក
                         </button>
@@ -548,20 +567,52 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
                     style={{ display: 'flex', alignItems: 'center', gap: 10 }}
                   >
                     <input
-                      type="number"
-                      min={card.minOrderQty}
-                      step={50}
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
                       className="form-input"
-                      value={quantity}
+                      placeholder={`វាយចំនួន (ឧ. ${Math.max(card.minOrderQty, 300)})`}
+                      value={qtyInput}
                       onChange={(e) => {
-                        const val = parseInt(e.target.value, 10);
-                        setQuantity(Number.isNaN(val) ? card.minOrderQty : val);
+                        const clean = normalizeNumericInput(e.target.value);
+                        setQtyInput(clean);
+                        if (clean !== '') {
+                          const parsed = parseInt(clean, 10);
+                          if (Number.isFinite(parsed) && parsed > 0) {
+                            setQuantity(parsed);
+                          }
+                        }
+                      }}
+                      onBlur={() => {
+                        const parsed = parseInt(qtyInput, 10);
+                        if (
+                          qtyInput.trim() === '' ||
+                          !Number.isFinite(parsed) ||
+                          parsed < card.minOrderQty
+                        ) {
+                          applyQuantity(card.minOrderQty);
+                        } else {
+                          applyQuantity(parsed);
+                        }
                       }}
                     />
                     <span style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
                       សន្លឹក (អប្បបរមា {card.minOrderQty})
                     </span>
                   </div>
+                  {qtyInput !== '' &&
+                    parseInt(qtyInput, 10) < card.minOrderQty && (
+                      <div
+                        style={{
+                          marginTop: 6,
+                          fontSize: 12,
+                          color: '#9e2a2b',
+                          fontWeight: 500,
+                        }}
+                      >
+                        * ចំនួនកុម្ម៉ង់អប្បបរមាគឺ {card.minOrderQty} សន្លឹក
+                      </div>
+                    )}
 
                   {/* Next Promo Nudge */}
                   {estimate.nextPromo && (
@@ -621,7 +672,10 @@ export const CardDetailModal: React.FC<CardDetailModalProps> = ({
                     តម្លៃសរុបប៉ាន់ស្មាន
                   </span>
                   <div>
-                    <div className="summary-total-usd">
+                    <div
+                      key={estimate.totalPrice}
+                      className="summary-total-usd price-pop"
+                    >
                       {formatRiel(estimate.totalPrice)}
                     </div>
                     <div className="summary-total-khr">
